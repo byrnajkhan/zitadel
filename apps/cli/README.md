@@ -40,15 +40,21 @@ zitadel-cli context add --instance mycompany.zitadel.cloud --token "$ZITADEL_TOK
 zitadel-cli users list
 ```
 
-### Interactive Browser Login (OIDC PKCE)
+### Interactive Browser Login (Device Authorization)
 
-Create a **Native** application in your ZITADEL project, then:
+If you haven't configured a ZITADEL application for the CLI yet, run the setup guide:
 
 ```bash
-zitadel login --instance mycompany.zitadel.cloud --client-id <native-app-client-id>
+zitadel-cli login setup
 ```
 
-This opens your browser for authentication, exchanges an authorization code using PKCE, and stores the token locally. Refresh tokens are saved automatically — the CLI will transparently refresh expired access tokens without re-prompting.
+Once you have a **Native** application client ID (with **Device Code** grant enabled), run:
+
+```bash
+zitadel-cli login --instance mycompany.zitadel.cloud --client-id <native-app-client-id>
+```
+
+This will display a user code and a verification URL. Visit the URL on any device, enter the code, and authenticate. The CLI will poll for the token and store it locally. Refresh tokens are saved automatically — the CLI will transparently refresh expired access tokens without re-prompting.
 
 ## Multiple Contexts
 
@@ -56,9 +62,9 @@ The CLI supports multiple configured instances (contexts):
 
 ```bash
 # After logging in, contexts are created automatically
-zitadel login --instance prod.zitadel.cloud --client-id <id> --context prod
-zitadel login --instance staging.zitadel.cloud --client-id <id> --context staging
-
+zitadel-cli login --instance prod.zitadel.cloud --client-id <id> --context prod
+zitadel-cli login --instance staging.zitadel.cloud --client-id <id> --context staging
+```
 # Switch between contexts
 zitadel context use prod
 
@@ -83,7 +89,7 @@ zitadel users list
 
 | Command        | Description                                    |
 | -------------- | ---------------------------------------------- |
-| `login`        | Authenticate via browser-based OIDC PKCE flow  |
+| `login`        | Authenticate via browser-based OIDC Device flow|
 | `logout`       | Clear stored token for the active context      |
 | `context`      | Manage CLI contexts (instances + credentials)  |
 | `describe`     | Describe commands as machine-readable JSON     |

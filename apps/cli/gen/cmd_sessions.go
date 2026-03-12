@@ -124,7 +124,6 @@ func newSessionService_ListSessionsCmd(getCfg func() *config.Config, getOutput f
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &sessionpb.ListSessionsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -135,6 +134,10 @@ func newSessionService_ListSessionsCmd(getCfg func() *config.Config, getOutput f
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -174,72 +177,7 @@ func newSessionService_ListSessionsCmd(getCfg func() *config.Config, getOutput f
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/ListSessions")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListSessions(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ID", "SEQUENCE", "CREATION DATE", "CHANGE DATE", "EXPIRATION DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetSessions() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetId()),
-					fmt.Sprint(item.GetSequence()),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetExpirationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doSessionService_ListSessions(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -254,6 +192,77 @@ func newSessionService_ListSessionsCmd(getCfg func() *config.Config, getOutput f
 	return cmd
 }
 
+func doSessionService_ListSessions(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *sessionpb.ListSessionsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/ListSessions")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SessionService.ListSessions...")
+	resp, err := svcClient.ListSessions(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ID", "SEQUENCE", "CREATION DATE", "CHANGE DATE", "EXPIRATION DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetSessions() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetId()),
+			fmt.Sprint(item.GetSequence()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetExpirationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
+}
+
 func newSessionService_GetSessionCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 	var flag_GetSession_SessionToken string
 
@@ -265,7 +274,6 @@ func newSessionService_GetSessionCmd(getCfg func() *config.Config, getOutput fun
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &sessionpb.GetSessionRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -276,6 +284,10 @@ func newSessionService_GetSessionCmd(getCfg func() *config.Config, getOutput fun
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -286,7 +298,7 @@ func newSessionService_GetSessionCmd(getCfg func() *config.Config, getOutput fun
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.SessionId = args[0]
 			} else if req.SessionId == "" {
@@ -299,81 +311,87 @@ func newSessionService_GetSessionCmd(getCfg func() *config.Config, getOutput fun
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/GetSession")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetSession(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "SEQUENCE", "CREATION DATE", "CHANGE DATE", "EXPIRATION DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSession().GetId()),
-						fmt.Sprint(resp.Msg.GetSession().GetSequence()),
-						func() string {
-							if t := resp.Msg.GetSession().GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-						func() string {
-							if t := resp.Msg.GetSession().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-						func() string {
-							if t := resp.Msg.GetSession().GetExpirationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSessionService_GetSession(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_GetSession_SessionToken, "session-token", "", "The current token of the session, previously returned on the create / update request.")
 
 	return cmd
+}
+
+func doSessionService_GetSession(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *sessionpb.GetSessionRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/GetSession")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SessionService.GetSession...")
+	resp, err := svcClient.GetSession(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "SEQUENCE", "CREATION DATE", "CHANGE DATE", "EXPIRATION DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSession().GetId()),
+				fmt.Sprint(resp.Msg.GetSession().GetSequence()),
+				func() string {
+					if t := resp.Msg.GetSession().GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+				func() string {
+					if t := resp.Msg.GetSession().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+				func() string {
+					if t := resp.Msg.GetSession().GetExpirationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSessionService_CreateSessionCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -385,7 +403,6 @@ func newSessionService_CreateSessionCmd(getCfg func() *config.Config, getOutput 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &sessionpb.CreateSessionRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -396,6 +413,10 @@ func newSessionService_CreateSessionCmd(getCfg func() *config.Config, getOutput 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -410,61 +431,67 @@ func newSessionService_CreateSessionCmd(getCfg func() *config.Config, getOutput 
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/CreateSession")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.CreateSession(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"SESSION ID", "SESSION TOKEN"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSessionId()),
-						fmt.Sprint(resp.Msg.GetSessionToken()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSessionService_CreateSession(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSessionService_CreateSession(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *sessionpb.CreateSessionRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/CreateSession")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SessionService.CreateSession...")
+	resp, err := svcClient.CreateSession(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"SESSION ID", "SESSION TOKEN"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSessionId()),
+				fmt.Sprint(resp.Msg.GetSessionToken()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSessionService_SetSessionCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -476,7 +503,6 @@ func newSessionService_SetSessionCmd(getCfg func() *config.Config, getOutput fun
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &sessionpb.SetSessionRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -487,6 +513,10 @@ func newSessionService_SetSessionCmd(getCfg func() *config.Config, getOutput fun
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -497,7 +527,7 @@ func newSessionService_SetSessionCmd(getCfg func() *config.Config, getOutput fun
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.SessionId = args[0]
 			} else if req.SessionId == "" {
@@ -507,60 +537,66 @@ func newSessionService_SetSessionCmd(getCfg func() *config.Config, getOutput fun
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/SetSession")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetSession(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"SESSION TOKEN"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSessionToken()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSessionService_SetSession(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSessionService_SetSession(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *sessionpb.SetSessionRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/SetSession")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SessionService.SetSession...")
+	resp, err := svcClient.SetSession(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"SESSION TOKEN"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSessionToken()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSessionService_DeleteSessionCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -574,7 +610,6 @@ func newSessionService_DeleteSessionCmd(getCfg func() *config.Config, getOutput 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &sessionpb.DeleteSessionRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -585,6 +620,10 @@ func newSessionService_DeleteSessionCmd(getCfg func() *config.Config, getOutput 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -595,7 +634,7 @@ func newSessionService_DeleteSessionCmd(getCfg func() *config.Config, getOutput 
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.SessionId = args[0]
 			} else if req.SessionId == "" {
@@ -608,65 +647,71 @@ func newSessionService_DeleteSessionCmd(getCfg func() *config.Config, getOutput 
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/DeleteSession")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteSession(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSessionService_DeleteSession(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeleteSession_SessionToken, "session-token", "", "The current token of the session, previously returned on the create / update request.")
 
 	return cmd
+}
+
+func doSessionService_DeleteSession(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *sessionpb.DeleteSessionRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.session.v2.SessionService/DeleteSession")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := sessionconnect.NewSessionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SessionService.DeleteSession...")
+	resp, err := svcClient.DeleteSession(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }

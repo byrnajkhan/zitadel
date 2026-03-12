@@ -148,7 +148,6 @@ func newAuthorizationService_ListAuthorizationsCmd(getCfg func() *config.Config,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &authorizationpb.ListAuthorizationsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -159,6 +158,10 @@ func newAuthorizationService_ListAuthorizationsCmd(getCfg func() *config.Config,
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -178,104 +181,57 @@ func newAuthorizationService_ListAuthorizationsCmd(getCfg func() *config.Config,
 					}
 					req.SortingColumn = authorizationpb.AuthorizationFieldName(enumVal)
 				}
-			}
-
-			// Convenience filter: --organization-id → OrganizationId in Filters
-			if convFilter_ListAuthorizations_OrganizationId != "" {
-				req.Filters = append(req.Filters, &authorizationpb.AuthorizationsSearchFilter{
-					Filter: &authorizationpb.AuthorizationsSearchFilter_OrganizationId{
-						OrganizationId: &filterv2.IDFilter{Id: convFilter_ListAuthorizations_OrganizationId},
-					},
-				})
-			}
-
-			// Convenience filter: --user-organization-id → UserOrganizationId in Filters
-			if convFilter_ListAuthorizations_UserOrganizationId != "" {
-				req.Filters = append(req.Filters, &authorizationpb.AuthorizationsSearchFilter{
-					Filter: &authorizationpb.AuthorizationsSearchFilter_UserOrganizationId{
-						UserOrganizationId: &filterv2.IDFilter{Id: convFilter_ListAuthorizations_UserOrganizationId},
-					},
-				})
-			}
-
-			// Convenience filter: --project-id → ProjectId in Filters
-			if convFilter_ListAuthorizations_ProjectId != "" {
-				req.Filters = append(req.Filters, &authorizationpb.AuthorizationsSearchFilter{
-					Filter: &authorizationpb.AuthorizationsSearchFilter_ProjectId{
-						ProjectId: &filterv2.IDFilter{Id: convFilter_ListAuthorizations_ProjectId},
-					},
-				})
-			}
-
-			// Convenience filter: --project-grant-id → ProjectGrantId in Filters
-			if convFilter_ListAuthorizations_ProjectGrantId != "" {
-				req.Filters = append(req.Filters, &authorizationpb.AuthorizationsSearchFilter{
-					Filter: &authorizationpb.AuthorizationsSearchFilter_ProjectGrantId{
-						ProjectGrantId: &filterv2.IDFilter{Id: convFilter_ListAuthorizations_ProjectGrantId},
-					},
-				})
-			}
-
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
+				if convFilter_ListAuthorizations_OrganizationId != "" {
+					if req.Filters == nil {
+						req.Filters = []*authorizationpb.AuthorizationsSearchFilter{}
+					}
+					req.Filters = append(req.Filters, &authorizationpb.AuthorizationsSearchFilter{
+						Filter: &authorizationpb.AuthorizationsSearchFilter_OrganizationId{
+							OrganizationId: &filterv2.IDFilter{
+								Id: convFilter_ListAuthorizations_OrganizationId,
+							},
+						},
+					})
 				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/ListAuthorizations")),
-					"request": json.RawMessage(reqJSON),
+				if convFilter_ListAuthorizations_UserOrganizationId != "" {
+					if req.Filters == nil {
+						req.Filters = []*authorizationpb.AuthorizationsSearchFilter{}
+					}
+					req.Filters = append(req.Filters, &authorizationpb.AuthorizationsSearchFilter{
+						Filter: &authorizationpb.AuthorizationsSearchFilter_UserOrganizationId{
+							UserOrganizationId: &filterv2.IDFilter{
+								Id: convFilter_ListAuthorizations_UserOrganizationId,
+							},
+						},
+					})
 				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
+				if convFilter_ListAuthorizations_ProjectId != "" {
+					if req.Filters == nil {
+						req.Filters = []*authorizationpb.AuthorizationsSearchFilter{}
+					}
+					req.Filters = append(req.Filters, &authorizationpb.AuthorizationsSearchFilter{
+						Filter: &authorizationpb.AuthorizationsSearchFilter_ProjectId{
+							ProjectId: &filterv2.IDFilter{
+								Id: convFilter_ListAuthorizations_ProjectId,
+							},
+						},
+					})
+				}
+				if convFilter_ListAuthorizations_ProjectGrantId != "" {
+					if req.Filters == nil {
+						req.Filters = []*authorizationpb.AuthorizationsSearchFilter{}
+					}
+					req.Filters = append(req.Filters, &authorizationpb.AuthorizationsSearchFilter{
+						Filter: &authorizationpb.AuthorizationsSearchFilter_ProjectGrantId{
+							ProjectGrantId: &filterv2.IDFilter{
+								Id: convFilter_ListAuthorizations_ProjectGrantId,
+							},
+						},
+					})
+				}
 			}
 
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListAuthorizations(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ID", "STATE", "CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetAuthorizations() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetId()),
-					fmt.Sprint(item.GetState().String()),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doAuthorizationService_ListAuthorizations(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -283,12 +239,78 @@ func newAuthorizationService_ListAuthorizationsCmd(getCfg func() *config.Config,
 	_ = cmd.RegisterFlagCompletionFunc("sorting-column", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{"AUTHORIZATION_FIELD_NAME_UNSPECIFIED", "AUTHORIZATION_FIELD_NAME_CREATED_DATE", "AUTHORIZATION_FIELD_NAME_CHANGED_DATE", "AUTHORIZATION_FIELD_NAME_ID", "AUTHORIZATION_FIELD_NAME_USER_ID", "AUTHORIZATION_FIELD_NAME_PROJECT_ID", "AUTHORIZATION_FIELD_NAME_ORGANIZATION_ID", "AUTHORIZATION_FIELD_NAME_USER_ORGANIZATION_ID"}, cobra.ShellCompDirectiveNoFileComp
 	})
+
 	cmd.Flags().StringVar(&convFilter_ListAuthorizations_OrganizationId, "organization-id", "", "Filter by organization id")
 	cmd.Flags().StringVar(&convFilter_ListAuthorizations_UserOrganizationId, "user-organization-id", "", "Filter by user organization id")
 	cmd.Flags().StringVar(&convFilter_ListAuthorizations_ProjectId, "project-id", "", "Filter by project id")
 	cmd.Flags().StringVar(&convFilter_ListAuthorizations_ProjectGrantId, "project-grant-id", "", "Filter by project grant id")
 
 	return cmd
+}
+
+func doAuthorizationService_ListAuthorizations(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *authorizationpb.ListAuthorizationsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/ListAuthorizations")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling AuthorizationService.ListAuthorizations...")
+	resp, err := svcClient.ListAuthorizations(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ID", "STATE", "CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetAuthorizations() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetId()),
+			fmt.Sprint(item.GetState().String()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }
 
 func newAuthorizationService_CreateAuthorizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -305,7 +327,6 @@ func newAuthorizationService_CreateAuthorizationCmd(getCfg func() *config.Config
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &authorizationpb.CreateAuthorizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -316,6 +337,10 @@ func newAuthorizationService_CreateAuthorizationCmd(getCfg func() *config.Config
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -346,65 +371,9 @@ func newAuthorizationService_CreateAuthorizationCmd(getCfg func() *config.Config
 				if flag_CreateAuthorization_OrganizationId != "" {
 					req.OrganizationId = flag_CreateAuthorization_OrganizationId
 				}
-				// Repeated string fields not yet wired
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/CreateAuthorization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.CreateAuthorization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "CREATION DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetId()),
-						func() string {
-							if t := resp.Msg.GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doAuthorizationService_CreateAuthorization(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -414,6 +383,67 @@ func newAuthorizationService_CreateAuthorizationCmd(getCfg func() *config.Config
 	cmd.Flags().StringSliceVar(&flag_CreateAuthorization_RoleKeys, "role-keys", nil, "RoleKeys are the keys of the roles the user should be granted.")
 
 	return cmd
+}
+
+func doAuthorizationService_CreateAuthorization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *authorizationpb.CreateAuthorizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/CreateAuthorization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling AuthorizationService.CreateAuthorization...")
+	resp, err := svcClient.CreateAuthorization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "CREATION DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetId()),
+				func() string {
+					if t := resp.Msg.GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newAuthorizationService_UpdateAuthorizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -428,7 +458,6 @@ func newAuthorizationService_UpdateAuthorizationCmd(getCfg func() *config.Config
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &authorizationpb.UpdateAuthorizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -439,6 +468,10 @@ func newAuthorizationService_UpdateAuthorizationCmd(getCfg func() *config.Config
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -454,64 +487,9 @@ func newAuthorizationService_UpdateAuthorizationCmd(getCfg func() *config.Config
 				if flag_UpdateAuthorization_Id != "" {
 					req.Id = flag_UpdateAuthorization_Id
 				}
-				// Repeated string fields not yet wired
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/UpdateAuthorization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.UpdateAuthorization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doAuthorizationService_UpdateAuthorization(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -519,6 +497,66 @@ func newAuthorizationService_UpdateAuthorizationCmd(getCfg func() *config.Config
 	cmd.Flags().StringSliceVar(&flag_UpdateAuthorization_RoleKeys, "role-keys", nil, "RoleKeys are the keys of the roles the user should be granted.")
 
 	return cmd
+}
+
+func doAuthorizationService_UpdateAuthorization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *authorizationpb.UpdateAuthorizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/UpdateAuthorization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling AuthorizationService.UpdateAuthorization...")
+	resp, err := svcClient.UpdateAuthorization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newAuthorizationService_DeleteAuthorizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -532,7 +570,6 @@ func newAuthorizationService_DeleteAuthorizationCmd(getCfg func() *config.Config
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &authorizationpb.DeleteAuthorizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -543,6 +580,10 @@ func newAuthorizationService_DeleteAuthorizationCmd(getCfg func() *config.Config
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -563,67 +604,73 @@ func newAuthorizationService_DeleteAuthorizationCmd(getCfg func() *config.Config
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/DeleteAuthorization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteAuthorization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doAuthorizationService_DeleteAuthorization(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeleteAuthorization_Id, "id", "", "ID is the unique identifier of the authorization that should be deleted.")
 
 	return cmd
+}
+
+func doAuthorizationService_DeleteAuthorization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *authorizationpb.DeleteAuthorizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/DeleteAuthorization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling AuthorizationService.DeleteAuthorization...")
+	resp, err := svcClient.DeleteAuthorization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newAuthorizationService_ActivateAuthorizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -637,7 +684,6 @@ func newAuthorizationService_ActivateAuthorizationCmd(getCfg func() *config.Conf
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &authorizationpb.ActivateAuthorizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -648,6 +694,10 @@ func newAuthorizationService_ActivateAuthorizationCmd(getCfg func() *config.Conf
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -668,67 +718,73 @@ func newAuthorizationService_ActivateAuthorizationCmd(getCfg func() *config.Conf
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/ActivateAuthorization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ActivateAuthorization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doAuthorizationService_ActivateAuthorization(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_ActivateAuthorization_Id, "id", "", "ID is the unique identifier of the authorization that should be activated.")
 
 	return cmd
+}
+
+func doAuthorizationService_ActivateAuthorization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *authorizationpb.ActivateAuthorizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/ActivateAuthorization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling AuthorizationService.ActivateAuthorization...")
+	resp, err := svcClient.ActivateAuthorization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newAuthorizationService_DeactivateAuthorizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -742,7 +798,6 @@ func newAuthorizationService_DeactivateAuthorizationCmd(getCfg func() *config.Co
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &authorizationpb.DeactivateAuthorizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -753,6 +808,10 @@ func newAuthorizationService_DeactivateAuthorizationCmd(getCfg func() *config.Co
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -773,65 +832,71 @@ func newAuthorizationService_DeactivateAuthorizationCmd(getCfg func() *config.Co
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/DeactivateAuthorization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeactivateAuthorization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doAuthorizationService_DeactivateAuthorization(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeactivateAuthorization_Id, "id", "", "ID is the unique identifier of the authorization that should be deactivated.")
 
 	return cmd
+}
+
+func doAuthorizationService_DeactivateAuthorization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *authorizationpb.DeactivateAuthorizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.authorization.v2.AuthorizationService/DeactivateAuthorization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := authorizationconnect.NewAuthorizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling AuthorizationService.DeactivateAuthorization...")
+	resp, err := svcClient.DeactivateAuthorization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }

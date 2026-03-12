@@ -177,7 +177,6 @@ func newGroupService_CreateGroupCmd(getCfg func() *config.Config, getOutput func
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &grouppb.CreateGroupRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -188,6 +187,10 @@ func newGroupService_CreateGroupCmd(getCfg func() *config.Config, getOutput func
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -220,62 +223,7 @@ func newGroupService_CreateGroupCmd(getCfg func() *config.Config, getOutput func
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/CreateGroup")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.CreateGroup(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "CREATION DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetId()),
-						func() string {
-							if t := resp.Msg.GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doGroupService_CreateGroup(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -285,6 +233,67 @@ func newGroupService_CreateGroupCmd(getCfg func() *config.Config, getOutput func
 	cmd.Flags().StringVar(&flag_CreateGroup_Id, "id", "", "In case you need to specify the unique identifier of the group, such as to recreate a previously existing group, you can provide the ID.")
 
 	return cmd
+}
+
+func doGroupService_CreateGroup(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *grouppb.CreateGroupRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/CreateGroup")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling GroupService.CreateGroup...")
+	resp, err := svcClient.CreateGroup(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "CREATION DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetId()),
+				func() string {
+					if t := resp.Msg.GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newGroupService_GetGroupCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -298,7 +307,6 @@ func newGroupService_GetGroupCmd(getCfg func() *config.Config, getOutput func() 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &grouppb.GetGroupRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -309,6 +317,10 @@ func newGroupService_GetGroupCmd(getCfg func() *config.Config, getOutput func() 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -329,77 +341,83 @@ func newGroupService_GetGroupCmd(getCfg func() *config.Config, getOutput func() 
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/GetGroup")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetGroup(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "ORGANIZATION ID", "NAME", "DESCRIPTION", "CHANGE DATE", "CREATION DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetGroup().GetId()),
-						fmt.Sprint(resp.Msg.GetGroup().GetOrganizationId()),
-						fmt.Sprint(resp.Msg.GetGroup().GetName()),
-						fmt.Sprint(resp.Msg.GetGroup().GetDescription()),
-						func() string {
-							if t := resp.Msg.GetGroup().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-						func() string {
-							if t := resp.Msg.GetGroup().GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doGroupService_GetGroup(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_GetGroup_Id, "id", "", "The ID of the group to be retrieved.")
 
 	return cmd
+}
+
+func doGroupService_GetGroup(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *grouppb.GetGroupRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/GetGroup")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling GroupService.GetGroup...")
+	resp, err := svcClient.GetGroup(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "ORGANIZATION ID", "NAME", "DESCRIPTION", "CHANGE DATE", "CREATION DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetGroup().GetId()),
+				fmt.Sprint(resp.Msg.GetGroup().GetOrganizationId()),
+				fmt.Sprint(resp.Msg.GetGroup().GetName()),
+				fmt.Sprint(resp.Msg.GetGroup().GetDescription()),
+				func() string {
+					if t := resp.Msg.GetGroup().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+				func() string {
+					if t := resp.Msg.GetGroup().GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newGroupService_ListGroupsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -414,7 +432,6 @@ func newGroupService_ListGroupsCmd(getCfg func() *config.Config, getOutput func(
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &grouppb.ListGroupsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -425,6 +442,10 @@ func newGroupService_ListGroupsCmd(getCfg func() *config.Config, getOutput func(
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -445,79 +466,21 @@ func newGroupService_ListGroupsCmd(getCfg func() *config.Config, getOutput func(
 					ev := grouppb.FieldName(enumVal)
 					req.SortingColumn = &ev
 				}
-			}
-
-			// Convenience filter: --organization-id → OrganizationId in Filters
-			if convFilter_ListGroups_OrganizationId != "" {
-				req.Filters = append(req.Filters, &grouppb.GroupsSearchFilter{
-					Filter: &grouppb.GroupsSearchFilter_OrganizationId{
-						OrganizationId: &filterv2.IDFilter{Id: convFilter_ListGroups_OrganizationId},
-					},
-				})
-			}
-
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
+				if convFilter_ListGroups_OrganizationId != "" {
+					if req.Filters == nil {
+						req.Filters = []*grouppb.GroupsSearchFilter{}
+					}
+					req.Filters = append(req.Filters, &grouppb.GroupsSearchFilter{
+						Filter: &grouppb.GroupsSearchFilter_OrganizationId{
+							OrganizationId: &filterv2.IDFilter{
+								Id: convFilter_ListGroups_OrganizationId,
+							},
+						},
+					})
 				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/ListGroups")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
 			}
 
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListGroups(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ID", "ORGANIZATION ID", "NAME", "DESCRIPTION", "CHANGE DATE", "CREATION DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetGroups() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetId()),
-					fmt.Sprint(item.GetOrganizationId()),
-					fmt.Sprint(item.GetName()),
-					fmt.Sprint(item.GetDescription()),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doGroupService_ListGroups(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -525,9 +488,77 @@ func newGroupService_ListGroupsCmd(getCfg func() *config.Config, getOutput func(
 	_ = cmd.RegisterFlagCompletionFunc("sorting-column", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{"FIELD_NAME_UNSPECIFIED", "FIELD_NAME_ID", "FIELD_NAME_NAME", "FIELD_NAME_CREATION_DATE", "FIELD_NAME_CHANGE_DATE"}, cobra.ShellCompDirectiveNoFileComp
 	})
+
 	cmd.Flags().StringVar(&convFilter_ListGroups_OrganizationId, "organization-id", "", "Filter by organization id")
 
 	return cmd
+}
+
+func doGroupService_ListGroups(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *grouppb.ListGroupsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/ListGroups")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling GroupService.ListGroups...")
+	resp, err := svcClient.ListGroups(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ID", "ORGANIZATION ID", "NAME", "DESCRIPTION", "CHANGE DATE", "CREATION DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetGroups() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetId()),
+			fmt.Sprint(item.GetOrganizationId()),
+			fmt.Sprint(item.GetName()),
+			fmt.Sprint(item.GetDescription()),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }
 
 func newGroupService_UpdateGroupCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -543,7 +574,6 @@ func newGroupService_UpdateGroupCmd(getCfg func() *config.Config, getOutput func
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &grouppb.UpdateGroupRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -554,6 +584,10 @@ func newGroupService_UpdateGroupCmd(getCfg func() *config.Config, getOutput func
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -580,61 +614,7 @@ func newGroupService_UpdateGroupCmd(getCfg func() *config.Config, getOutput func
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/UpdateGroup")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.UpdateGroup(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doGroupService_UpdateGroup(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -643,6 +623,66 @@ func newGroupService_UpdateGroupCmd(getCfg func() *config.Config, getOutput func
 	cmd.Flags().StringVar(&flag_UpdateGroup_Description, "description", "", "Optionally, provide a new description of the group that could help others identify its purpose.")
 
 	return cmd
+}
+
+func doGroupService_UpdateGroup(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *grouppb.UpdateGroupRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/UpdateGroup")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling GroupService.UpdateGroup...")
+	resp, err := svcClient.UpdateGroup(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newGroupService_DeleteGroupCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -656,7 +696,6 @@ func newGroupService_DeleteGroupCmd(getCfg func() *config.Config, getOutput func
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &grouppb.DeleteGroupRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -667,6 +706,10 @@ func newGroupService_DeleteGroupCmd(getCfg func() *config.Config, getOutput func
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -687,67 +730,73 @@ func newGroupService_DeleteGroupCmd(getCfg func() *config.Config, getOutput func
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/DeleteGroup")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteGroup(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doGroupService_DeleteGroup(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeleteGroup_Id, "id", "", "ID of the user group to be deleted.")
 
 	return cmd
+}
+
+func doGroupService_DeleteGroup(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *grouppb.DeleteGroupRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/DeleteGroup")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling GroupService.DeleteGroup...")
+	resp, err := svcClient.DeleteGroup(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newGroupService_AddUsersToGroupCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -762,7 +811,6 @@ func newGroupService_AddUsersToGroupCmd(getCfg func() *config.Config, getOutput 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &grouppb.AddUsersToGroupRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -773,6 +821,10 @@ func newGroupService_AddUsersToGroupCmd(getCfg func() *config.Config, getOutput 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -791,64 +843,9 @@ func newGroupService_AddUsersToGroupCmd(getCfg func() *config.Config, getOutput 
 				if flag_AddUsersToGroup_Id != "" {
 					req.Id = flag_AddUsersToGroup_Id
 				}
-				// Repeated string fields not yet wired
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/AddUsersToGroup")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.AddUsersToGroup(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doGroupService_AddUsersToGroup(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -856,6 +853,66 @@ func newGroupService_AddUsersToGroupCmd(getCfg func() *config.Config, getOutput 
 	cmd.Flags().StringSliceVar(&flag_AddUsersToGroup_UserIds, "user-ids", nil, "UserIds is a list of IDs of the users who should be added to the group.")
 
 	return cmd
+}
+
+func doGroupService_AddUsersToGroup(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *grouppb.AddUsersToGroupRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/AddUsersToGroup")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling GroupService.AddUsersToGroup...")
+	resp, err := svcClient.AddUsersToGroup(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newGroupService_RemoveUsersFromGroupCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -870,7 +927,6 @@ func newGroupService_RemoveUsersFromGroupCmd(getCfg func() *config.Config, getOu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &grouppb.RemoveUsersFromGroupRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -881,6 +937,10 @@ func newGroupService_RemoveUsersFromGroupCmd(getCfg func() *config.Config, getOu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -899,64 +959,9 @@ func newGroupService_RemoveUsersFromGroupCmd(getCfg func() *config.Config, getOu
 				if flag_RemoveUsersFromGroup_Id != "" {
 					req.Id = flag_RemoveUsersFromGroup_Id
 				}
-				// Repeated string fields not yet wired
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/RemoveUsersFromGroup")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.RemoveUsersFromGroup(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doGroupService_RemoveUsersFromGroup(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -964,6 +969,66 @@ func newGroupService_RemoveUsersFromGroupCmd(getCfg func() *config.Config, getOu
 	cmd.Flags().StringSliceVar(&flag_RemoveUsersFromGroup_UserIds, "user-ids", nil, "UserIds is a list of IDs of the users who should be removed the group.")
 
 	return cmd
+}
+
+func doGroupService_RemoveUsersFromGroup(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *grouppb.RemoveUsersFromGroupRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/RemoveUsersFromGroup")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling GroupService.RemoveUsersFromGroup...")
+	resp, err := svcClient.RemoveUsersFromGroup(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newGroupService_ListGroupUsersCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -977,7 +1042,6 @@ func newGroupService_ListGroupUsersCmd(getCfg func() *config.Config, getOutput f
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &grouppb.ListGroupUsersRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -988,6 +1052,10 @@ func newGroupService_ListGroupUsersCmd(getCfg func() *config.Config, getOutput f
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1010,60 +1078,7 @@ func newGroupService_ListGroupUsersCmd(getCfg func() *config.Config, getOutput f
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/ListGroupUsers")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListGroupUsers(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ORGANIZATION ID", "GROUP ID", "CREATION DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetGroupUsers() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetOrganizationId()),
-					fmt.Sprint(item.GetGroupId()),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doGroupService_ListGroupUsers(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1073,4 +1088,63 @@ func newGroupService_ListGroupUsersCmd(getCfg func() *config.Config, getOutput f
 	})
 
 	return cmd
+}
+
+func doGroupService_ListGroupUsers(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *grouppb.ListGroupUsersRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.group.v2.GroupService/ListGroupUsers")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := groupconnect.NewGroupServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling GroupService.ListGroupUsers...")
+	resp, err := svcClient.ListGroupUsers(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ORGANIZATION ID", "GROUP ID", "CREATION DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetGroupUsers() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetOrganizationId()),
+			fmt.Sprint(item.GetGroupId()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }

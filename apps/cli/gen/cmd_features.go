@@ -168,7 +168,6 @@ func newFeatureService_SetSystemFeaturesCmd(getCfg func() *config.Config, getOut
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &featurepb.SetSystemFeaturesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -179,6 +178,10 @@ func newFeatureService_SetSystemFeaturesCmd(getCfg func() *config.Config, getOut
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -208,61 +211,7 @@ func newFeatureService_SetSystemFeaturesCmd(getCfg func() *config.Config, getOut
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/SetSystemFeatures")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetSystemFeatures(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doFeatureService_SetSystemFeatures(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -275,6 +224,66 @@ func newFeatureService_SetSystemFeaturesCmd(getCfg func() *config.Config, getOut
 	return cmd
 }
 
+func doFeatureService_SetSystemFeatures(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *featurepb.SetSystemFeaturesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/SetSystemFeatures")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling FeatureService.SetSystemFeatures...")
+	resp, err := svcClient.SetSystemFeatures(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
+}
+
 func newFeatureService_GetSystemFeaturesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 
 	cmd := &cobra.Command{
@@ -284,7 +293,6 @@ func newFeatureService_GetSystemFeaturesCmd(getCfg func() *config.Config, getOut
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &featurepb.GetSystemFeaturesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -295,6 +303,10 @@ func newFeatureService_GetSystemFeaturesCmd(getCfg func() *config.Config, getOut
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -309,61 +321,67 @@ func newFeatureService_GetSystemFeaturesCmd(getCfg func() *config.Config, getOut
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/GetSystemFeatures")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetSystemFeatures(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ENABLED", "SOURCE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetLoginDefaultOrg().GetEnabled()),
-						fmt.Sprint(resp.Msg.GetLoginDefaultOrg().GetSource().String()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doFeatureService_GetSystemFeatures(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doFeatureService_GetSystemFeatures(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *featurepb.GetSystemFeaturesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/GetSystemFeatures")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling FeatureService.GetSystemFeatures...")
+	resp, err := svcClient.GetSystemFeatures(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ENABLED", "SOURCE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetLoginDefaultOrg().GetEnabled()),
+				fmt.Sprint(resp.Msg.GetLoginDefaultOrg().GetSource().String()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newFeatureService_SetInstanceFeaturesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -382,7 +400,6 @@ func newFeatureService_SetInstanceFeaturesCmd(getCfg func() *config.Config, getO
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &featurepb.SetInstanceFeaturesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -393,6 +410,10 @@ func newFeatureService_SetInstanceFeaturesCmd(getCfg func() *config.Config, getO
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -428,61 +449,7 @@ func newFeatureService_SetInstanceFeaturesCmd(getCfg func() *config.Config, getO
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/SetInstanceFeatures")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetInstanceFeatures(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doFeatureService_SetInstanceFeatures(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -497,6 +464,66 @@ func newFeatureService_SetInstanceFeaturesCmd(getCfg func() *config.Config, getO
 	return cmd
 }
 
+func doFeatureService_SetInstanceFeatures(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *featurepb.SetInstanceFeaturesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/SetInstanceFeatures")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling FeatureService.SetInstanceFeatures...")
+	resp, err := svcClient.SetInstanceFeatures(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
+}
+
 func newFeatureService_GetInstanceFeaturesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 	var flag_GetInstanceFeatures_Inheritance bool
 
@@ -507,7 +534,6 @@ func newFeatureService_GetInstanceFeaturesCmd(getCfg func() *config.Config, getO
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &featurepb.GetInstanceFeaturesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -518,6 +544,10 @@ func newFeatureService_GetInstanceFeaturesCmd(getCfg func() *config.Config, getO
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -533,63 +563,69 @@ func newFeatureService_GetInstanceFeaturesCmd(getCfg func() *config.Config, getO
 				req.Inheritance = flag_GetInstanceFeatures_Inheritance
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/GetInstanceFeatures")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetInstanceFeatures(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ENABLED", "SOURCE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetLoginDefaultOrg().GetEnabled()),
-						fmt.Sprint(resp.Msg.GetLoginDefaultOrg().GetSource().String()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doFeatureService_GetInstanceFeatures(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().BoolVar(&flag_GetInstanceFeatures_Inheritance, "inheritance", false, "Set inheritance")
 
 	return cmd
+}
+
+func doFeatureService_GetInstanceFeatures(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *featurepb.GetInstanceFeaturesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/GetInstanceFeatures")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling FeatureService.GetInstanceFeatures...")
+	resp, err := svcClient.GetInstanceFeatures(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ENABLED", "SOURCE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetLoginDefaultOrg().GetEnabled()),
+				fmt.Sprint(resp.Msg.GetLoginDefaultOrg().GetSource().String()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newFeatureService_SetOrganizationFeaturesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -601,7 +637,6 @@ func newFeatureService_SetOrganizationFeaturesCmd(getCfg func() *config.Config, 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &featurepb.SetOrganizationFeaturesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -612,6 +647,10 @@ func newFeatureService_SetOrganizationFeaturesCmd(getCfg func() *config.Config, 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -622,7 +661,7 @@ func newFeatureService_SetOrganizationFeaturesCmd(getCfg func() *config.Config, 
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -632,65 +671,71 @@ func newFeatureService_SetOrganizationFeaturesCmd(getCfg func() *config.Config, 
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/SetOrganizationFeatures")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetOrganizationFeatures(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doFeatureService_SetOrganizationFeatures(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doFeatureService_SetOrganizationFeatures(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *featurepb.SetOrganizationFeaturesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/SetOrganizationFeatures")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling FeatureService.SetOrganizationFeatures...")
+	resp, err := svcClient.SetOrganizationFeatures(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newFeatureService_GetOrganizationFeaturesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -703,7 +748,6 @@ func newFeatureService_GetOrganizationFeaturesCmd(getCfg func() *config.Config, 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &featurepb.GetOrganizationFeaturesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -714,6 +758,10 @@ func newFeatureService_GetOrganizationFeaturesCmd(getCfg func() *config.Config, 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -724,7 +772,7 @@ func newFeatureService_GetOrganizationFeaturesCmd(getCfg func() *config.Config, 
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -735,67 +783,73 @@ func newFeatureService_GetOrganizationFeaturesCmd(getCfg func() *config.Config, 
 				req.Inheritance = flag_GetOrganizationFeatures_Inheritance
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/GetOrganizationFeatures")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetOrganizationFeatures(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doFeatureService_GetOrganizationFeatures(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().BoolVar(&flag_GetOrganizationFeatures_Inheritance, "inheritance", false, "Set inheritance")
 
 	return cmd
+}
+
+func doFeatureService_GetOrganizationFeatures(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *featurepb.GetOrganizationFeaturesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/GetOrganizationFeatures")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling FeatureService.GetOrganizationFeatures...")
+	resp, err := svcClient.GetOrganizationFeatures(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newFeatureService_SetUserFeaturesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -807,7 +861,6 @@ func newFeatureService_SetUserFeaturesCmd(getCfg func() *config.Config, getOutpu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &featurepb.SetUserFeatureRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -818,6 +871,10 @@ func newFeatureService_SetUserFeaturesCmd(getCfg func() *config.Config, getOutpu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -828,7 +885,7 @@ func newFeatureService_SetUserFeaturesCmd(getCfg func() *config.Config, getOutpu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.UserId = args[0]
 			} else if req.UserId == "" {
@@ -838,65 +895,71 @@ func newFeatureService_SetUserFeaturesCmd(getCfg func() *config.Config, getOutpu
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/SetUserFeatures")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetUserFeatures(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doFeatureService_SetUserFeatures(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doFeatureService_SetUserFeatures(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *featurepb.SetUserFeatureRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/SetUserFeatures")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling FeatureService.SetUserFeatures...")
+	resp, err := svcClient.SetUserFeatures(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newFeatureService_GetUserFeaturesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -909,7 +972,6 @@ func newFeatureService_GetUserFeaturesCmd(getCfg func() *config.Config, getOutpu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &featurepb.GetUserFeaturesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -920,6 +982,10 @@ func newFeatureService_GetUserFeaturesCmd(getCfg func() *config.Config, getOutpu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -930,7 +996,7 @@ func newFeatureService_GetUserFeaturesCmd(getCfg func() *config.Config, getOutpu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.UserId = args[0]
 			} else if req.UserId == "" {
@@ -941,65 +1007,71 @@ func newFeatureService_GetUserFeaturesCmd(getCfg func() *config.Config, getOutpu
 				req.Inheritance = flag_GetUserFeatures_Inheritance
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/GetUserFeatures")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetUserFeatures(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doFeatureService_GetUserFeatures(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().BoolVar(&flag_GetUserFeatures_Inheritance, "inheritance", false, "Set inheritance")
 
 	return cmd
+}
+
+func doFeatureService_GetUserFeatures(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *featurepb.GetUserFeaturesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.feature.v2.FeatureService/GetUserFeatures")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := featureconnect.NewFeatureServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling FeatureService.GetUserFeatures...")
+	resp, err := svcClient.GetUserFeatures(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }

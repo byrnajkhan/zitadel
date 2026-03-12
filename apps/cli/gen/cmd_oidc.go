@@ -101,7 +101,6 @@ func newOIDCService_GetAuthRequestCmd(getCfg func() *config.Config, getOutput fu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &oidcpb.GetAuthRequestRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -112,6 +111,10 @@ func newOIDCService_GetAuthRequestCmd(getCfg func() *config.Config, getOutput fu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -122,7 +125,7 @@ func newOIDCService_GetAuthRequestCmd(getCfg func() *config.Config, getOutput fu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.AuthRequestId = args[0]
 			} else if req.AuthRequestId == "" {
@@ -132,70 +135,76 @@ func newOIDCService_GetAuthRequestCmd(getCfg func() *config.Config, getOutput fu
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.oidc.v2.OIDCService/GetAuthRequest")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := oidcconnect.NewOIDCServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetAuthRequest(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "CLIENT ID", "HINT USER ID", "REDIRECT URI", "LOGIN HINT", "CREATION DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetAuthRequest().GetId()),
-						fmt.Sprint(resp.Msg.GetAuthRequest().GetClientId()),
-						fmt.Sprint(resp.Msg.GetAuthRequest().GetHintUserId()),
-						fmt.Sprint(resp.Msg.GetAuthRequest().GetRedirectUri()),
-						fmt.Sprint(resp.Msg.GetAuthRequest().GetLoginHint()),
-						func() string {
-							if t := resp.Msg.GetAuthRequest().GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOIDCService_GetAuthRequest(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doOIDCService_GetAuthRequest(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *oidcpb.GetAuthRequestRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.oidc.v2.OIDCService/GetAuthRequest")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := oidcconnect.NewOIDCServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OIDCService.GetAuthRequest...")
+	resp, err := svcClient.GetAuthRequest(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "CLIENT ID", "HINT USER ID", "REDIRECT URI", "LOGIN HINT", "CREATION DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetAuthRequest().GetId()),
+				fmt.Sprint(resp.Msg.GetAuthRequest().GetClientId()),
+				fmt.Sprint(resp.Msg.GetAuthRequest().GetHintUserId()),
+				fmt.Sprint(resp.Msg.GetAuthRequest().GetRedirectUri()),
+				fmt.Sprint(resp.Msg.GetAuthRequest().GetLoginHint()),
+				func() string {
+					if t := resp.Msg.GetAuthRequest().GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOIDCService_CreateCallbackCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -219,6 +228,10 @@ func newOIDCService_CreateCallbackCmd(getCfg func() *config.Config, getOutput fu
 			if requestJSON != "" {
 				data = []byte(requestJSON)
 			} else {
+				stat, _ := os.Stdin.Stat()
+				if (stat.Mode() & os.ModeCharDevice) != 0 {
+					return fmt.Errorf("--from-json specified but no data piped to stdin")
+				}
 				var err error
 				data, err = io.ReadAll(os.Stdin)
 				if err != nil {
@@ -232,9 +245,6 @@ func newOIDCService_CreateCallbackCmd(getCfg func() *config.Config, getOutput fu
 		},
 	}
 
-	// When a user passes a variant-specific flag on the parent (e.g. --given-name on "create"
-	// instead of "create human"), cobra returns an "unknown flag" error before RunE is called.
-	// Override FlagErrorFunc to surface a helpful hint about the available sub-commands.
 	parent.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		subs := cmd.Commands()
 		if len(subs) > 0 {
@@ -266,6 +276,10 @@ func newOIDCService_CreateCallbackCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -276,6 +290,7 @@ func newOIDCService_CreateCallbackCmd(getCfg func() *config.Config, getOutput fu
 						return fmt.Errorf("parsing JSON input: %w", err)
 					}
 				}
+
 				if len(args) > 0 {
 					req.AuthRequestId = args[0]
 				} else if req.AuthRequestId == "" {
@@ -330,6 +345,10 @@ func newOIDCService_CreateCallbackCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -340,6 +359,7 @@ func newOIDCService_CreateCallbackCmd(getCfg func() *config.Config, getOutput fu
 						return fmt.Errorf("parsing JSON input: %w", err)
 					}
 				}
+
 				if len(args) > 0 {
 					req.AuthRequestId = args[0]
 				} else if req.AuthRequestId == "" {
@@ -411,7 +431,10 @@ func doOIDCService_CreateCallback(getCfg func() *config.Config, getOutput func()
 	baseURL := client.InstanceURL(actx.Instance)
 	svcClient := oidcconnect.NewOIDCServiceClient(httpClient, baseURL)
 
+	output.StartSpinner("Calling OIDCService.CreateCallback...")
 	resp, err := svcClient.CreateCallback(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
 	if err != nil {
 		return FormatConnectError(err)
 	}
@@ -445,7 +468,6 @@ func newOIDCService_GetDeviceAuthorizationRequestCmd(getCfg func() *config.Confi
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &oidcpb.GetDeviceAuthorizationRequestRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -456,6 +478,10 @@ func newOIDCService_GetDeviceAuthorizationRequestCmd(getCfg func() *config.Confi
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -476,63 +502,69 @@ func newOIDCService_GetDeviceAuthorizationRequestCmd(getCfg func() *config.Confi
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.oidc.v2.OIDCService/GetDeviceAuthorizationRequest")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := oidcconnect.NewOIDCServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetDeviceAuthorizationRequest(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "CLIENT ID", "APP NAME", "PROJECT NAME"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetDeviceAuthorizationRequest().GetId()),
-						fmt.Sprint(resp.Msg.GetDeviceAuthorizationRequest().GetClientId()),
-						fmt.Sprint(resp.Msg.GetDeviceAuthorizationRequest().GetAppName()),
-						fmt.Sprint(resp.Msg.GetDeviceAuthorizationRequest().GetProjectName()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOIDCService_GetDeviceAuthorizationRequest(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_GetDeviceAuthorizationRequest_UserCode, "user-code", "", "The user_code returned by the device authorization request and provided to the user by the device.")
 
 	return cmd
+}
+
+func doOIDCService_GetDeviceAuthorizationRequest(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *oidcpb.GetDeviceAuthorizationRequestRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.oidc.v2.OIDCService/GetDeviceAuthorizationRequest")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := oidcconnect.NewOIDCServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OIDCService.GetDeviceAuthorizationRequest...")
+	resp, err := svcClient.GetDeviceAuthorizationRequest(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "CLIENT ID", "APP NAME", "PROJECT NAME"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetDeviceAuthorizationRequest().GetId()),
+				fmt.Sprint(resp.Msg.GetDeviceAuthorizationRequest().GetClientId()),
+				fmt.Sprint(resp.Msg.GetDeviceAuthorizationRequest().GetAppName()),
+				fmt.Sprint(resp.Msg.GetDeviceAuthorizationRequest().GetProjectName()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }

@@ -2,13 +2,16 @@ package cmd
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 
 	"github.com/spf13/cobra"
 
 	ctxcmd "github.com/zitadel/zitadel/apps/cli/cmd/context"
 	"github.com/zitadel/zitadel/apps/cli/gen"
+	"github.com/zitadel/zitadel/apps/cli/internal/client"
 	"github.com/zitadel/zitadel/apps/cli/internal/config"
+	"github.com/zitadel/zitadel/apps/cli/internal/output"
 )
 
 var (
@@ -17,6 +20,7 @@ var (
 	flagOutput     string
 	flagFromJSON   bool
 	flagDryRun     bool
+	flagDebug      bool
 	flagRequestJSON string
 	cfg            *config.Config
 )
@@ -40,6 +44,17 @@ func NewRootCmd() *cobra.Command {
     Feedback and bug reports: https://github.com/zitadel/zitadel/issues`,
 		Version: version,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			// Setup logging
+			logLevel := slog.LevelInfo
+			if flagDebug {
+				logLevel = slog.LevelDebug
+				client.EnableDebug = true
+			}
+			logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+				Level: logLevel,
+			}))
+			slog.SetDefault(logger)
+
 			// Skip config loading for completion and describe commands
 			if cmd.Name() == "completion" || cmd.Name() == "help" || cmd.Name() == "describe" {
 				return nil
@@ -52,7 +67,7 @@ func NewRootCmd() *cobra.Command {
 
 			// Auto-detect output format: describe for TTY, JSON for pipes/redirects.
 			if !cmd.Flags().Changed("output") {
-				if fi, err := os.Stdout.Stat(); err == nil && fi.Mode()&os.ModeCharDevice == 0 {
+				if output.IsStdoutPiped() {
 					flagOutput = "json"
 				} else {
 					flagOutput = "describe"
@@ -84,6 +99,7 @@ func NewRootCmd() *cobra.Command {
 	root.PersistentFlags().BoolVar(&flagFromJSON, "from-json", false, "read request body as JSON from stdin")
 	root.PersistentFlags().StringVar(&flagRequestJSON, "request-json", "", "provide request body as inline JSON string (alternative to --from-json with stdin)")
 	root.PersistentFlags().BoolVar(&flagDryRun, "dry-run", false, "print the request as JSON without calling the API")
+	root.PersistentFlags().BoolVar(&flagDebug, "debug", false, "enable debug logging")
 
 	root.AddCommand(newLoginCmd())
 	root.AddCommand(newLogoutCmd())

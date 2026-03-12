@@ -85,7 +85,6 @@ func newSAMLService_GetSAMLRequestCmd(getCfg func() *config.Config, getOutput fu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &samlpb.GetSAMLRequestRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -96,6 +95,10 @@ func newSAMLService_GetSAMLRequestCmd(getCfg func() *config.Config, getOutput fu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -106,7 +109,7 @@ func newSAMLService_GetSAMLRequestCmd(getCfg func() *config.Config, getOutput fu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.SamlRequestId = args[0]
 			} else if req.SamlRequestId == "" {
@@ -116,70 +119,76 @@ func newSAMLService_GetSAMLRequestCmd(getCfg func() *config.Config, getOutput fu
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.saml.v2.SAMLService/GetSAMLRequest")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := samlconnect.NewSAMLServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetSAMLRequest(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "ISSUER", "ASSERTION CONSUMER SERVICE", "RELAY STATE", "BINDING", "CREATION DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSamlRequest().GetId()),
-						fmt.Sprint(resp.Msg.GetSamlRequest().GetIssuer()),
-						fmt.Sprint(resp.Msg.GetSamlRequest().GetAssertionConsumerService()),
-						fmt.Sprint(resp.Msg.GetSamlRequest().GetRelayState()),
-						fmt.Sprint(resp.Msg.GetSamlRequest().GetBinding()),
-						func() string {
-							if t := resp.Msg.GetSamlRequest().GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSAMLService_GetSAMLRequest(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSAMLService_GetSAMLRequest(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *samlpb.GetSAMLRequestRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.saml.v2.SAMLService/GetSAMLRequest")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := samlconnect.NewSAMLServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SAMLService.GetSAMLRequest...")
+	resp, err := svcClient.GetSAMLRequest(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "ISSUER", "ASSERTION CONSUMER SERVICE", "RELAY STATE", "BINDING", "CREATION DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSamlRequest().GetId()),
+				fmt.Sprint(resp.Msg.GetSamlRequest().GetIssuer()),
+				fmt.Sprint(resp.Msg.GetSamlRequest().GetAssertionConsumerService()),
+				fmt.Sprint(resp.Msg.GetSamlRequest().GetRelayState()),
+				fmt.Sprint(resp.Msg.GetSamlRequest().GetBinding()),
+				func() string {
+					if t := resp.Msg.GetSamlRequest().GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSAMLService_CreateResponseCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -203,6 +212,10 @@ func newSAMLService_CreateResponseCmd(getCfg func() *config.Config, getOutput fu
 			if requestJSON != "" {
 				data = []byte(requestJSON)
 			} else {
+				stat, _ := os.Stdin.Stat()
+				if (stat.Mode() & os.ModeCharDevice) != 0 {
+					return fmt.Errorf("--from-json specified but no data piped to stdin")
+				}
 				var err error
 				data, err = io.ReadAll(os.Stdin)
 				if err != nil {
@@ -216,9 +229,6 @@ func newSAMLService_CreateResponseCmd(getCfg func() *config.Config, getOutput fu
 		},
 	}
 
-	// When a user passes a variant-specific flag on the parent (e.g. --given-name on "create"
-	// instead of "create human"), cobra returns an "unknown flag" error before RunE is called.
-	// Override FlagErrorFunc to surface a helpful hint about the available sub-commands.
 	parent.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		subs := cmd.Commands()
 		if len(subs) > 0 {
@@ -250,6 +260,10 @@ func newSAMLService_CreateResponseCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -260,6 +274,7 @@ func newSAMLService_CreateResponseCmd(getCfg func() *config.Config, getOutput fu
 						return fmt.Errorf("parsing JSON input: %w", err)
 					}
 				}
+
 				if len(args) > 0 {
 					req.SamlRequestId = args[0]
 				} else if req.SamlRequestId == "" {
@@ -313,6 +328,10 @@ func newSAMLService_CreateResponseCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -323,6 +342,7 @@ func newSAMLService_CreateResponseCmd(getCfg func() *config.Config, getOutput fu
 						return fmt.Errorf("parsing JSON input: %w", err)
 					}
 				}
+
 				if len(args) > 0 {
 					req.SamlRequestId = args[0]
 				} else if req.SamlRequestId == "" {
@@ -390,7 +410,10 @@ func doSAMLService_CreateResponse(getCfg func() *config.Config, getOutput func()
 	baseURL := client.InstanceURL(actx.Instance)
 	svcClient := samlconnect.NewSAMLServiceClient(httpClient, baseURL)
 
+	output.StartSpinner("Calling SAMLService.CreateResponse...")
 	resp, err := svcClient.CreateResponse(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
 	if err != nil {
 		return FormatConnectError(err)
 	}

@@ -52,7 +52,7 @@ func Load() (*Config, error) {
 		return cfg, nil
 	}
 
-	v := viper.New()
+	v := viper.NewWithOptions(viper.KeyDelimiter("::"))
 	v.SetConfigFile(path)
 	if err := v.ReadInConfig(); err != nil {
 		return nil, fmt.Errorf("reading config: %w", err)
@@ -73,11 +73,15 @@ func Save(cfg *Config) error {
 		return fmt.Errorf("creating config directory: %w", err)
 	}
 
-	v := viper.New()
+	v := viper.NewWithOptions(viper.KeyDelimiter("::"))
 	v.SetConfigFile(path)
 	v.Set("active-context", cfg.ActiveContext)
 	v.Set("contexts", cfg.Contexts)
-	return v.WriteConfigAs(path)
+	if err := v.WriteConfigAs(path); err != nil {
+		return err
+	}
+	// Lock down permissions since the config contains raw tokens.
+	return os.Chmod(path, 0o600)
 }
 
 // ActiveCtx returns the active context. It checks env overrides first.
@@ -110,6 +114,10 @@ func ActiveCtx(cfg *Config) (*Context, string, error) {
 	if token := os.Getenv("ZITADEL_TOKEN"); token != "" {
 		ctx.PAT = token
 		ctx.AuthMethod = "pat"
+	}
+
+	if err := ctx.Validate(); err != nil {
+		return nil, name, fmt.Errorf("invalid context %q: %w", name, err)
 	}
 
 	return &ctx, name, nil

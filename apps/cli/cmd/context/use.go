@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/AlecAivazis/survey/v2"
 	"github.com/spf13/cobra"
 
 	"github.com/zitadel/zitadel/apps/cli/internal/config"
@@ -11,14 +12,37 @@ import (
 
 func newUseCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "use <name>",
-		Short: "Set the active context",
-		Args:  cobra.ExactArgs(1),
+		Use:   "use [name]",
+		Short: "Set the active context. If no name is provided, an interactive menu is shown.",
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			name := args[0]
 			cfg, err := config.Load()
 			if err != nil {
 				return err
+			}
+
+			if len(cfg.Contexts) == 0 {
+				return fmt.Errorf("no contexts configured. Run 'zitadel-cli login' to create one.")
+			}
+
+			var name string
+			if len(args) == 1 {
+				name = args[0]
+			} else {
+				// Interactive picker
+				var options []string
+				for k := range cfg.Contexts {
+					options = append(options, k)
+				}
+				
+				err := survey.AskOne(&survey.Select{
+					Message: "Choose a context to use:",
+					Options: options,
+					Default: cfg.ActiveContext,
+				}, &name)
+				if err != nil {
+					return err
+				}
 			}
 
 			if _, ok := cfg.Contexts[name]; !ok {

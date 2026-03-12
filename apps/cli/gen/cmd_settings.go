@@ -290,7 +290,6 @@ func newSettingsService_GetGeneralSettingsCmd(getCfg func() *config.Config, getO
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetGeneralSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -301,6 +300,10 @@ func newSettingsService_GetGeneralSettingsCmd(getCfg func() *config.Config, getO
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -315,62 +318,68 @@ func newSettingsService_GetGeneralSettingsCmd(getCfg func() *config.Config, getO
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetGeneralSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetGeneralSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DEFAULT ORG ID", "DEFAULT LANGUAGE", "DEFAULT ORGANIZATION ID"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetDefaultOrgId()),
-						fmt.Sprint(resp.Msg.GetDefaultLanguage()),
-						fmt.Sprint(resp.Msg.GetDefaultOrganizationId()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetGeneralSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetGeneralSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetGeneralSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetGeneralSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetGeneralSettings...")
+	resp, err := svcClient.GetGeneralSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DEFAULT ORG ID", "DEFAULT LANGUAGE", "DEFAULT ORGANIZATION ID"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetDefaultOrgId()),
+				fmt.Sprint(resp.Msg.GetDefaultLanguage()),
+				fmt.Sprint(resp.Msg.GetDefaultOrganizationId()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_GetLoginSettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -382,7 +391,6 @@ func newSettingsService_GetLoginSettingsCmd(getCfg func() *config.Config, getOut
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetLoginSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -393,6 +401,10 @@ func newSettingsService_GetLoginSettingsCmd(getCfg func() *config.Config, getOut
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -407,73 +419,79 @@ func newSettingsService_GetLoginSettingsCmd(getCfg func() *config.Config, getOut
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetLoginSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetLoginSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ALLOW USERNAME PASSWORD", "ALLOW LOCAL AUTHENTICATION", "ALLOW REGISTER", "ALLOW EXTERNAL IDP", "FORCE MFA", "PASSKEYS TYPE", "HIDE PASSWORD RESET", "IGNORE UNKNOWN USERNAMES", "DEFAULT REDIRECT URI", "ALLOW DOMAIN DISCOVERY", "DISABLE LOGIN WITH EMAIL", "DISABLE LOGIN WITH PHONE", "RESOURCE OWNER TYPE", "FORCE MFA LOCAL ONLY"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSettings().GetAllowUsernamePassword()),
-						fmt.Sprint(resp.Msg.GetSettings().GetAllowLocalAuthentication()),
-						fmt.Sprint(resp.Msg.GetSettings().GetAllowRegister()),
-						fmt.Sprint(resp.Msg.GetSettings().GetAllowExternalIdp()),
-						fmt.Sprint(resp.Msg.GetSettings().GetForceMfa()),
-						fmt.Sprint(resp.Msg.GetSettings().GetPasskeysType().String()),
-						fmt.Sprint(resp.Msg.GetSettings().GetHidePasswordReset()),
-						fmt.Sprint(resp.Msg.GetSettings().GetIgnoreUnknownUsernames()),
-						fmt.Sprint(resp.Msg.GetSettings().GetDefaultRedirectUri()),
-						fmt.Sprint(resp.Msg.GetSettings().GetAllowDomainDiscovery()),
-						fmt.Sprint(resp.Msg.GetSettings().GetDisableLoginWithEmail()),
-						fmt.Sprint(resp.Msg.GetSettings().GetDisableLoginWithPhone()),
-						fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
-						fmt.Sprint(resp.Msg.GetSettings().GetForceMfaLocalOnly()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetLoginSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetLoginSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetLoginSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetLoginSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetLoginSettings...")
+	resp, err := svcClient.GetLoginSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ALLOW USERNAME PASSWORD", "ALLOW LOCAL AUTHENTICATION", "ALLOW REGISTER", "ALLOW EXTERNAL IDP", "FORCE MFA", "PASSKEYS TYPE", "HIDE PASSWORD RESET", "IGNORE UNKNOWN USERNAMES", "DEFAULT REDIRECT URI", "ALLOW DOMAIN DISCOVERY", "DISABLE LOGIN WITH EMAIL", "DISABLE LOGIN WITH PHONE", "RESOURCE OWNER TYPE", "FORCE MFA LOCAL ONLY"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSettings().GetAllowUsernamePassword()),
+				fmt.Sprint(resp.Msg.GetSettings().GetAllowLocalAuthentication()),
+				fmt.Sprint(resp.Msg.GetSettings().GetAllowRegister()),
+				fmt.Sprint(resp.Msg.GetSettings().GetAllowExternalIdp()),
+				fmt.Sprint(resp.Msg.GetSettings().GetForceMfa()),
+				fmt.Sprint(resp.Msg.GetSettings().GetPasskeysType().String()),
+				fmt.Sprint(resp.Msg.GetSettings().GetHidePasswordReset()),
+				fmt.Sprint(resp.Msg.GetSettings().GetIgnoreUnknownUsernames()),
+				fmt.Sprint(resp.Msg.GetSettings().GetDefaultRedirectUri()),
+				fmt.Sprint(resp.Msg.GetSettings().GetAllowDomainDiscovery()),
+				fmt.Sprint(resp.Msg.GetSettings().GetDisableLoginWithEmail()),
+				fmt.Sprint(resp.Msg.GetSettings().GetDisableLoginWithPhone()),
+				fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
+				fmt.Sprint(resp.Msg.GetSettings().GetForceMfaLocalOnly()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_GetActiveIdentityProvidersCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -489,7 +507,6 @@ func newSettingsService_GetActiveIdentityProvidersCmd(getCfg func() *config.Conf
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetActiveIdentityProvidersRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -500,6 +517,10 @@ func newSettingsService_GetActiveIdentityProvidersCmd(getCfg func() *config.Conf
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -526,55 +547,7 @@ func newSettingsService_GetActiveIdentityProvidersCmd(getCfg func() *config.Conf
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetActiveIdentityProviders")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetActiveIdentityProviders(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ID", "NAME", "TYPE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetIdentityProviders() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetId()),
-					fmt.Sprint(item.GetName()),
-					fmt.Sprint(item.GetType().String()),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doSettingsService_GetActiveIdentityProviders(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -586,6 +559,60 @@ func newSettingsService_GetActiveIdentityProvidersCmd(getCfg func() *config.Conf
 	return cmd
 }
 
+func doSettingsService_GetActiveIdentityProviders(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetActiveIdentityProvidersRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetActiveIdentityProviders")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetActiveIdentityProviders...")
+	resp, err := svcClient.GetActiveIdentityProviders(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ID", "NAME", "TYPE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetIdentityProviders() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetId()),
+			fmt.Sprint(item.GetName()),
+			fmt.Sprint(item.GetType().String()),
+		})
+	}
+	output.Table(header, rows)
+	return nil
+}
+
 func newSettingsService_GetPasswordComplexitySettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 
 	cmd := &cobra.Command{
@@ -595,7 +622,6 @@ func newSettingsService_GetPasswordComplexitySettingsCmd(getCfg func() *config.C
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetPasswordComplexitySettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -606,6 +632,10 @@ func newSettingsService_GetPasswordComplexitySettingsCmd(getCfg func() *config.C
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -620,65 +650,71 @@ func newSettingsService_GetPasswordComplexitySettingsCmd(getCfg func() *config.C
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetPasswordComplexitySettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetPasswordComplexitySettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"MIN LENGTH", "REQUIRES UPPERCASE", "REQUIRES LOWERCASE", "REQUIRES NUMBER", "REQUIRES SYMBOL", "RESOURCE OWNER TYPE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSettings().GetMinLength()),
-						fmt.Sprint(resp.Msg.GetSettings().GetRequiresUppercase()),
-						fmt.Sprint(resp.Msg.GetSettings().GetRequiresLowercase()),
-						fmt.Sprint(resp.Msg.GetSettings().GetRequiresNumber()),
-						fmt.Sprint(resp.Msg.GetSettings().GetRequiresSymbol()),
-						fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetPasswordComplexitySettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetPasswordComplexitySettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetPasswordComplexitySettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetPasswordComplexitySettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetPasswordComplexitySettings...")
+	resp, err := svcClient.GetPasswordComplexitySettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"MIN LENGTH", "REQUIRES UPPERCASE", "REQUIRES LOWERCASE", "REQUIRES NUMBER", "REQUIRES SYMBOL", "RESOURCE OWNER TYPE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSettings().GetMinLength()),
+				fmt.Sprint(resp.Msg.GetSettings().GetRequiresUppercase()),
+				fmt.Sprint(resp.Msg.GetSettings().GetRequiresLowercase()),
+				fmt.Sprint(resp.Msg.GetSettings().GetRequiresNumber()),
+				fmt.Sprint(resp.Msg.GetSettings().GetRequiresSymbol()),
+				fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_GetPasswordExpirySettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -690,7 +726,6 @@ func newSettingsService_GetPasswordExpirySettingsCmd(getCfg func() *config.Confi
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetPasswordExpirySettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -701,6 +736,10 @@ func newSettingsService_GetPasswordExpirySettingsCmd(getCfg func() *config.Confi
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -715,62 +754,68 @@ func newSettingsService_GetPasswordExpirySettingsCmd(getCfg func() *config.Confi
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetPasswordExpirySettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetPasswordExpirySettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"MAX AGE DAYS", "EXPIRE WARN DAYS", "RESOURCE OWNER TYPE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSettings().GetMaxAgeDays()),
-						fmt.Sprint(resp.Msg.GetSettings().GetExpireWarnDays()),
-						fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetPasswordExpirySettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetPasswordExpirySettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetPasswordExpirySettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetPasswordExpirySettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetPasswordExpirySettings...")
+	resp, err := svcClient.GetPasswordExpirySettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"MAX AGE DAYS", "EXPIRE WARN DAYS", "RESOURCE OWNER TYPE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSettings().GetMaxAgeDays()),
+				fmt.Sprint(resp.Msg.GetSettings().GetExpireWarnDays()),
+				fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_GetBrandingSettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -782,7 +827,6 @@ func newSettingsService_GetBrandingSettingsCmd(getCfg func() *config.Config, get
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetBrandingSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -793,6 +837,10 @@ func newSettingsService_GetBrandingSettingsCmd(getCfg func() *config.Config, get
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -807,64 +855,70 @@ func newSettingsService_GetBrandingSettingsCmd(getCfg func() *config.Config, get
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetBrandingSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetBrandingSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"FONT URL", "HIDE LOGIN NAME SUFFIX", "DISABLE WATERMARK", "RESOURCE OWNER TYPE", "THEME MODE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSettings().GetFontUrl()),
-						fmt.Sprint(resp.Msg.GetSettings().GetHideLoginNameSuffix()),
-						fmt.Sprint(resp.Msg.GetSettings().GetDisableWatermark()),
-						fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
-						fmt.Sprint(resp.Msg.GetSettings().GetThemeMode().String()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetBrandingSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetBrandingSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetBrandingSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetBrandingSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetBrandingSettings...")
+	resp, err := svcClient.GetBrandingSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"FONT URL", "HIDE LOGIN NAME SUFFIX", "DISABLE WATERMARK", "RESOURCE OWNER TYPE", "THEME MODE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSettings().GetFontUrl()),
+				fmt.Sprint(resp.Msg.GetSettings().GetHideLoginNameSuffix()),
+				fmt.Sprint(resp.Msg.GetSettings().GetDisableWatermark()),
+				fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
+				fmt.Sprint(resp.Msg.GetSettings().GetThemeMode().String()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_GetDomainSettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -876,7 +930,6 @@ func newSettingsService_GetDomainSettingsCmd(getCfg func() *config.Config, getOu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetDomainSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -887,6 +940,10 @@ func newSettingsService_GetDomainSettingsCmd(getCfg func() *config.Config, getOu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -901,63 +958,69 @@ func newSettingsService_GetDomainSettingsCmd(getCfg func() *config.Config, getOu
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetDomainSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetDomainSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"LOGIN NAME INCLUDES DOMAIN", "REQUIRE ORG DOMAIN VERIFICATION", "SMTP SENDER ADDRESS MATCHES INSTANCE DOMAIN", "RESOURCE OWNER TYPE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSettings().GetLoginNameIncludesDomain()),
-						fmt.Sprint(resp.Msg.GetSettings().GetRequireOrgDomainVerification()),
-						fmt.Sprint(resp.Msg.GetSettings().GetSmtpSenderAddressMatchesInstanceDomain()),
-						fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetDomainSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetDomainSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetDomainSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetDomainSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetDomainSettings...")
+	resp, err := svcClient.GetDomainSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"LOGIN NAME INCLUDES DOMAIN", "REQUIRE ORG DOMAIN VERIFICATION", "SMTP SENDER ADDRESS MATCHES INSTANCE DOMAIN", "RESOURCE OWNER TYPE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSettings().GetLoginNameIncludesDomain()),
+				fmt.Sprint(resp.Msg.GetSettings().GetRequireOrgDomainVerification()),
+				fmt.Sprint(resp.Msg.GetSettings().GetSmtpSenderAddressMatchesInstanceDomain()),
+				fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_GetLegalAndSupportSettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -969,7 +1032,6 @@ func newSettingsService_GetLegalAndSupportSettingsCmd(getCfg func() *config.Conf
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetLegalAndSupportSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -980,6 +1042,10 @@ func newSettingsService_GetLegalAndSupportSettingsCmd(getCfg func() *config.Conf
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -994,67 +1060,73 @@ func newSettingsService_GetLegalAndSupportSettingsCmd(getCfg func() *config.Conf
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetLegalAndSupportSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetLegalAndSupportSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"TOS LINK", "PRIVACY POLICY LINK", "HELP LINK", "SUPPORT EMAIL", "RESOURCE OWNER TYPE", "DOCS LINK", "CUSTOM LINK", "CUSTOM LINK TEXT"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSettings().GetTosLink()),
-						fmt.Sprint(resp.Msg.GetSettings().GetPrivacyPolicyLink()),
-						fmt.Sprint(resp.Msg.GetSettings().GetHelpLink()),
-						fmt.Sprint(resp.Msg.GetSettings().GetSupportEmail()),
-						fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
-						fmt.Sprint(resp.Msg.GetSettings().GetDocsLink()),
-						fmt.Sprint(resp.Msg.GetSettings().GetCustomLink()),
-						fmt.Sprint(resp.Msg.GetSettings().GetCustomLinkText()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetLegalAndSupportSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetLegalAndSupportSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetLegalAndSupportSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetLegalAndSupportSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetLegalAndSupportSettings...")
+	resp, err := svcClient.GetLegalAndSupportSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"TOS LINK", "PRIVACY POLICY LINK", "HELP LINK", "SUPPORT EMAIL", "RESOURCE OWNER TYPE", "DOCS LINK", "CUSTOM LINK", "CUSTOM LINK TEXT"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSettings().GetTosLink()),
+				fmt.Sprint(resp.Msg.GetSettings().GetPrivacyPolicyLink()),
+				fmt.Sprint(resp.Msg.GetSettings().GetHelpLink()),
+				fmt.Sprint(resp.Msg.GetSettings().GetSupportEmail()),
+				fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
+				fmt.Sprint(resp.Msg.GetSettings().GetDocsLink()),
+				fmt.Sprint(resp.Msg.GetSettings().GetCustomLink()),
+				fmt.Sprint(resp.Msg.GetSettings().GetCustomLinkText()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_GetLockoutSettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1066,7 +1138,6 @@ func newSettingsService_GetLockoutSettingsCmd(getCfg func() *config.Config, getO
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetLockoutSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1077,6 +1148,10 @@ func newSettingsService_GetLockoutSettingsCmd(getCfg func() *config.Config, getO
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1091,62 +1166,68 @@ func newSettingsService_GetLockoutSettingsCmd(getCfg func() *config.Config, getO
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetLockoutSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetLockoutSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"MAX PASSWORD ATTEMPTS", "RESOURCE OWNER TYPE", "MAX OTP ATTEMPTS"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSettings().GetMaxPasswordAttempts()),
-						fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
-						fmt.Sprint(resp.Msg.GetSettings().GetMaxOtpAttempts()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetLockoutSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetLockoutSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetLockoutSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetLockoutSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetLockoutSettings...")
+	resp, err := svcClient.GetLockoutSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"MAX PASSWORD ATTEMPTS", "RESOURCE OWNER TYPE", "MAX OTP ATTEMPTS"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSettings().GetMaxPasswordAttempts()),
+				fmt.Sprint(resp.Msg.GetSettings().GetResourceOwnerType().String()),
+				fmt.Sprint(resp.Msg.GetSettings().GetMaxOtpAttempts()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_GetSecuritySettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1158,7 +1239,6 @@ func newSettingsService_GetSecuritySettingsCmd(getCfg func() *config.Config, get
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.GetSecuritySettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1169,6 +1249,10 @@ func newSettingsService_GetSecuritySettingsCmd(getCfg func() *config.Config, get
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1183,60 +1267,66 @@ func newSettingsService_GetSecuritySettingsCmd(getCfg func() *config.Config, get
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetSecuritySettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetSecuritySettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ENABLE IMPERSONATION"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetSettings().GetEnableImpersonation()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_GetSecuritySettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_GetSecuritySettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.GetSecuritySettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/GetSecuritySettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.GetSecuritySettings...")
+	resp, err := svcClient.GetSecuritySettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ENABLE IMPERSONATION"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetSettings().GetEnableImpersonation()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_SetSecuritySettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1249,7 +1339,6 @@ func newSettingsService_SetSecuritySettingsCmd(getCfg func() *config.Config, get
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.SetSecuritySettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1260,6 +1349,10 @@ func newSettingsService_SetSecuritySettingsCmd(getCfg func() *config.Config, get
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1275,67 +1368,73 @@ func newSettingsService_SetSecuritySettingsCmd(getCfg func() *config.Config, get
 				req.EnableImpersonation = flag_SetSecuritySettings_EnableImpersonation
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/SetSecuritySettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetSecuritySettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_SetSecuritySettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().BoolVar(&flag_SetSecuritySettings_EnableImpersonation, "enable-impersonation", false, "If enabled, users are allowed to impersonate other users.")
 
 	return cmd
+}
+
+func doSettingsService_SetSecuritySettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.SetSecuritySettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/SetSecuritySettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.SetSecuritySettings...")
+	resp, err := svcClient.SetSecuritySettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDetails().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_SetOrganizationSettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1348,7 +1447,6 @@ func newSettingsService_SetOrganizationSettingsCmd(getCfg func() *config.Config,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.SetOrganizationSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1359,6 +1457,10 @@ func newSettingsService_SetOrganizationSettingsCmd(getCfg func() *config.Config,
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1369,7 +1471,7 @@ func newSettingsService_SetOrganizationSettingsCmd(getCfg func() *config.Config,
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1382,67 +1484,73 @@ func newSettingsService_SetOrganizationSettingsCmd(getCfg func() *config.Config,
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/SetOrganizationSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetOrganizationSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"SET DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetSetDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_SetOrganizationSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().BoolVar(&flag_SetOrganizationSettings_OrganizationScopedUsernames, "organization-scoped-usernames", false, "Force the usernames in the organization to be unique,")
 
 	return cmd
+}
+
+func doSettingsService_SetOrganizationSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.SetOrganizationSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/SetOrganizationSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.SetOrganizationSettings...")
+	resp, err := svcClient.SetOrganizationSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"SET DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetSetDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_DeleteOrganizationSettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1454,7 +1562,6 @@ func newSettingsService_DeleteOrganizationSettingsCmd(getCfg func() *config.Conf
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.DeleteOrganizationSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1465,6 +1572,10 @@ func newSettingsService_DeleteOrganizationSettingsCmd(getCfg func() *config.Conf
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1475,7 +1586,7 @@ func newSettingsService_DeleteOrganizationSettingsCmd(getCfg func() *config.Conf
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1485,65 +1596,71 @@ func newSettingsService_DeleteOrganizationSettingsCmd(getCfg func() *config.Conf
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/DeleteOrganizationSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteOrganizationSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doSettingsService_DeleteOrganizationSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doSettingsService_DeleteOrganizationSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.DeleteOrganizationSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/DeleteOrganizationSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.DeleteOrganizationSettings...")
+	resp, err := svcClient.DeleteOrganizationSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newSettingsService_ListOrganizationSettingsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1557,7 +1674,6 @@ func newSettingsService_ListOrganizationSettingsCmd(getCfg func() *config.Config
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &settingspb.ListOrganizationSettingsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1568,6 +1684,10 @@ func newSettingsService_ListOrganizationSettingsCmd(getCfg func() *config.Config
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1590,66 +1710,7 @@ func newSettingsService_ListOrganizationSettingsCmd(getCfg func() *config.Config
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/ListOrganizationSettings")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListOrganizationSettings(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ORGANIZATION ID", "ORGANIZATION SCOPED USERNAMES", "CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetOrganizationSettings() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetOrganizationId()),
-					fmt.Sprint(item.GetOrganizationScopedUsernames()),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doSettingsService_ListOrganizationSettings(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1659,6 +1720,71 @@ func newSettingsService_ListOrganizationSettingsCmd(getCfg func() *config.Config
 	})
 
 	return cmd
+}
+
+func doSettingsService_ListOrganizationSettings(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *settingspb.ListOrganizationSettingsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.settings.v2.SettingsService/ListOrganizationSettings")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling SettingsService.ListOrganizationSettings...")
+	resp, err := svcClient.ListOrganizationSettings(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ORGANIZATION ID", "ORGANIZATION SCOPED USERNAMES", "CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetOrganizationSettings() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetOrganizationId()),
+			fmt.Sprint(item.GetOrganizationScopedUsernames()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }
 
 func newSettingsService_GetHostedLoginTranslationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1684,6 +1810,10 @@ func newSettingsService_GetHostedLoginTranslationCmd(getCfg func() *config.Confi
 			if requestJSON != "" {
 				data = []byte(requestJSON)
 			} else {
+				stat, _ := os.Stdin.Stat()
+				if (stat.Mode() & os.ModeCharDevice) != 0 {
+					return fmt.Errorf("--from-json specified but no data piped to stdin")
+				}
 				var err error
 				data, err = io.ReadAll(os.Stdin)
 				if err != nil {
@@ -1699,9 +1829,6 @@ func newSettingsService_GetHostedLoginTranslationCmd(getCfg func() *config.Confi
 
 	parent.PersistentFlags().StringVar(&commonflag_GetHostedLoginTranslation_Locale, "locale", "", "The locale of the translations to be returned.")
 	parent.PersistentFlags().BoolVar(&commonflag_GetHostedLoginTranslation_IgnoreInheritance, "ignore-inheritance", false, "if set to true, higher levels are ignored, if false higher levels are merged into the file")
-	// When a user passes a variant-specific flag on the parent (e.g. --given-name on "create"
-	// instead of "create human"), cobra returns an "unknown flag" error before RunE is called.
-	// Override FlagErrorFunc to surface a helpful hint about the available sub-commands.
 	parent.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		subs := cmd.Commands()
 		if len(subs) > 0 {
@@ -1731,6 +1858,10 @@ func newSettingsService_GetHostedLoginTranslationCmd(getCfg func() *config.Confi
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -1774,6 +1905,10 @@ func newSettingsService_GetHostedLoginTranslationCmd(getCfg func() *config.Confi
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -1817,6 +1952,10 @@ func newSettingsService_GetHostedLoginTranslationCmd(getCfg func() *config.Confi
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -1827,6 +1966,7 @@ func newSettingsService_GetHostedLoginTranslationCmd(getCfg func() *config.Confi
 						return fmt.Errorf("parsing JSON input: %w", err)
 					}
 				}
+
 				if len(args) > 0 {
 					req.Level = &settingspb.GetHostedLoginTranslationRequest_OrganizationId{OrganizationId: args[0]}
 				} else if !useJSON {
@@ -1879,7 +2019,10 @@ func doSettingsService_GetHostedLoginTranslation(getCfg func() *config.Config, g
 	baseURL := client.InstanceURL(actx.Instance)
 	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
 
+	output.StartSpinner("Calling SettingsService.GetHostedLoginTranslation...")
 	resp, err := svcClient.GetHostedLoginTranslation(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
 	if err != nil {
 		return FormatConnectError(err)
 	}
@@ -1924,6 +2067,10 @@ func newSettingsService_SetHostedLoginTranslationCmd(getCfg func() *config.Confi
 			if requestJSON != "" {
 				data = []byte(requestJSON)
 			} else {
+				stat, _ := os.Stdin.Stat()
+				if (stat.Mode() & os.ModeCharDevice) != 0 {
+					return fmt.Errorf("--from-json specified but no data piped to stdin")
+				}
 				var err error
 				data, err = io.ReadAll(os.Stdin)
 				if err != nil {
@@ -1938,9 +2085,6 @@ func newSettingsService_SetHostedLoginTranslationCmd(getCfg func() *config.Confi
 	}
 
 	parent.PersistentFlags().StringVar(&commonflag_SetHostedLoginTranslation_Locale, "locale", "", "The locale of the translations to be set.")
-	// When a user passes a variant-specific flag on the parent (e.g. --given-name on "create"
-	// instead of "create human"), cobra returns an "unknown flag" error before RunE is called.
-	// Override FlagErrorFunc to surface a helpful hint about the available sub-commands.
 	parent.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		subs := cmd.Commands()
 		if len(subs) > 0 {
@@ -1970,6 +2114,10 @@ func newSettingsService_SetHostedLoginTranslationCmd(getCfg func() *config.Confi
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -2012,6 +2160,10 @@ func newSettingsService_SetHostedLoginTranslationCmd(getCfg func() *config.Confi
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -2022,6 +2174,7 @@ func newSettingsService_SetHostedLoginTranslationCmd(getCfg func() *config.Confi
 						return fmt.Errorf("parsing JSON input: %w", err)
 					}
 				}
+
 				if len(args) > 0 {
 					req.Level = &settingspb.SetHostedLoginTranslationRequest_OrganizationId{OrganizationId: args[0]}
 				} else if !useJSON {
@@ -2073,7 +2226,10 @@ func doSettingsService_SetHostedLoginTranslation(getCfg func() *config.Config, g
 	baseURL := client.InstanceURL(actx.Instance)
 	svcClient := settingsconnect.NewSettingsServiceClient(httpClient, baseURL)
 
+	output.StartSpinner("Calling SettingsService.SetHostedLoginTranslation...")
 	resp, err := svcClient.SetHostedLoginTranslation(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
 	if err != nil {
 		return FormatConnectError(err)
 	}

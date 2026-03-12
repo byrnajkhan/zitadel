@@ -1,18 +1,31 @@
 package output
 
 import (
-	"fmt"
 	"os"
-	"strings"
-	"text/tabwriter"
+
+	"github.com/pterm/pterm"
 )
 
-// Table writes rows as a tab-aligned table to stdout.
+// Table writes rows as a formatted table to stdout.
 func Table(header []string, rows [][]string) {
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, strings.Join(header, "\t"))
-	for _, row := range rows {
-		fmt.Fprintln(w, strings.Join(row, "\t"))
+	if len(rows) == 0 {
+		pterm.Info.Println("No results found.")
+		return
 	}
-	w.Flush()
+
+	tableData := pterm.TableData{header}
+	for _, row := range rows {
+		tableData = append(tableData, row)
+	}
+
+	// Disable styling if stdout is piped to keep it raw for scripts
+	if IsStdoutPiped() {
+		pterm.DisableStyling()
+	}
+
+	pterm.DefaultTable.
+		WithHasHeader().
+		WithData(tableData).
+		WithWriter(os.Stdout).
+		Render()
 }

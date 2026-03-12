@@ -338,6 +338,10 @@ func newActionService_CreateTargetCmd(getCfg func() *config.Config, getOutput fu
 			if requestJSON != "" {
 				data = []byte(requestJSON)
 			} else {
+				stat, _ := os.Stdin.Stat()
+				if (stat.Mode() & os.ModeCharDevice) != 0 {
+					return fmt.Errorf("--from-json specified but no data piped to stdin")
+				}
 				var err error
 				data, err = io.ReadAll(os.Stdin)
 				if err != nil {
@@ -357,9 +361,6 @@ func newActionService_CreateTargetCmd(getCfg func() *config.Config, getOutput fu
 	_ = parent.RegisterFlagCompletionFunc("payload-type", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{"PAYLOAD_TYPE_UNSPECIFIED", "PAYLOAD_TYPE_JSON", "PAYLOAD_TYPE_JWT", "PAYLOAD_TYPE_JWE"}, cobra.ShellCompDirectiveNoFileComp
 	})
-	// When a user passes a variant-specific flag on the parent (e.g. --given-name on "create"
-	// instead of "create human"), cobra returns an "unknown flag" error before RunE is called.
-	// Override FlagErrorFunc to surface a helpful hint about the available sub-commands.
 	parent.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		subs := cmd.Commands()
 		if len(subs) > 0 {
@@ -390,6 +391,10 @@ func newActionService_CreateTargetCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -456,6 +461,10 @@ func newActionService_CreateTargetCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -521,6 +530,10 @@ func newActionService_CreateTargetCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -597,7 +610,10 @@ func doActionService_CreateTarget(getCfg func() *config.Config, getOutput func()
 	baseURL := client.InstanceURL(actx.Instance)
 	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
 
+	output.StartSpinner("Calling ActionService.CreateTarget...")
 	resp, err := svcClient.CreateTarget(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
 	if err != nil {
 		return FormatConnectError(err)
 	}
@@ -652,6 +668,10 @@ func newActionService_UpdateTargetCmd(getCfg func() *config.Config, getOutput fu
 			if requestJSON != "" {
 				data = []byte(requestJSON)
 			} else {
+				stat, _ := os.Stdin.Stat()
+				if (stat.Mode() & os.ModeCharDevice) != 0 {
+					return fmt.Errorf("--from-json specified but no data piped to stdin")
+				}
 				var err error
 				data, err = io.ReadAll(os.Stdin)
 				if err != nil {
@@ -672,9 +692,6 @@ func newActionService_UpdateTargetCmd(getCfg func() *config.Config, getOutput fu
 	_ = parent.RegisterFlagCompletionFunc("payload-type", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{"PAYLOAD_TYPE_UNSPECIFIED", "PAYLOAD_TYPE_JSON", "PAYLOAD_TYPE_JWT", "PAYLOAD_TYPE_JWE"}, cobra.ShellCompDirectiveNoFileComp
 	})
-	// When a user passes a variant-specific flag on the parent (e.g. --given-name on "create"
-	// instead of "create human"), cobra returns an "unknown flag" error before RunE is called.
-	// Override FlagErrorFunc to surface a helpful hint about the available sub-commands.
 	parent.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
 		subs := cmd.Commands()
 		if len(subs) > 0 {
@@ -705,6 +722,10 @@ func newActionService_UpdateTargetCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -771,6 +792,10 @@ func newActionService_UpdateTargetCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -836,6 +861,10 @@ func newActionService_UpdateTargetCmd(getCfg func() *config.Config, getOutput fu
 					if requestJSON != "" {
 						data = []byte(requestJSON)
 					} else {
+						stat, _ := os.Stdin.Stat()
+						if (stat.Mode() & os.ModeCharDevice) != 0 {
+							return fmt.Errorf("--from-json specified but no data piped to stdin")
+						}
 						var err error
 						data, err = io.ReadAll(os.Stdin)
 						if err != nil {
@@ -912,7 +941,10 @@ func doActionService_UpdateTarget(getCfg func() *config.Config, getOutput func()
 	baseURL := client.InstanceURL(actx.Instance)
 	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
 
+	output.StartSpinner("Calling ActionService.UpdateTarget...")
 	resp, err := svcClient.UpdateTarget(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
 	if err != nil {
 		return FormatConnectError(err)
 	}
@@ -952,7 +984,6 @@ func newActionService_DeleteTargetCmd(getCfg func() *config.Config, getOutput fu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.DeleteTargetRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -963,6 +994,10 @@ func newActionService_DeleteTargetCmd(getCfg func() *config.Config, getOutput fu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -983,67 +1018,73 @@ func newActionService_DeleteTargetCmd(getCfg func() *config.Config, getOutput fu
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/DeleteTarget")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteTarget(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doActionService_DeleteTarget(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeleteTarget_Id, "id", "", "The unique identifier of the target to delete.")
 
 	return cmd
+}
+
+func doActionService_DeleteTarget(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.DeleteTargetRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/DeleteTarget")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.DeleteTarget...")
+	resp, err := svcClient.DeleteTarget(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newActionService_GetTargetCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1057,7 +1098,6 @@ func newActionService_GetTargetCmd(getCfg func() *config.Config, getOutput func(
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.GetTargetRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1068,6 +1108,10 @@ func newActionService_GetTargetCmd(getCfg func() *config.Config, getOutput func(
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1088,90 +1132,85 @@ func newActionService_GetTargetCmd(getCfg func() *config.Config, getOutput func(
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/GetTarget")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetTarget(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "NAME", "ENDPOINT", "SIGNING KEY", "PAYLOAD TYPE", "TARGET TYPE", "CREATION DATE", "CHANGE DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetTarget().GetId()),
-						fmt.Sprint(resp.Msg.GetTarget().GetName()),
-						fmt.Sprint(resp.Msg.GetTarget().GetEndpoint()),
-						fmt.Sprint(resp.Msg.GetTarget().GetSigningKey()),
-						fmt.Sprint(resp.Msg.GetTarget().GetPayloadType().String()),
-						func() string {
-							switch resp.Msg.GetTarget().GetTargetType().(type) {
-							case *actionpb.Target_RestWebhook:
-								return "rest-webhook"
-							case *actionpb.Target_RestCall:
-								return "rest-call"
-							case *actionpb.Target_RestAsync:
-								return "rest-async"
-							default:
-								return ""
-							}
-						}(),
-						func() string {
-							if t := resp.Msg.GetTarget().GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-						func() string {
-							if t := resp.Msg.GetTarget().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doActionService_GetTarget(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_GetTarget_Id, "id", "", "The unique identifier of the target to retrieve.")
 
 	return cmd
+}
+
+func doActionService_GetTarget(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.GetTargetRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/GetTarget")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.GetTarget...")
+	resp, err := svcClient.GetTarget(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "NAME", "ENDPOINT", "SIGNING KEY", "PAYLOAD TYPE", "TARGET TYPE", "CREATION DATE", "CHANGE DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetTarget().GetId()),
+				fmt.Sprint(resp.Msg.GetTarget().GetName()),
+				fmt.Sprint(resp.Msg.GetTarget().GetEndpoint()),
+				fmt.Sprint(resp.Msg.GetTarget().GetSigningKey()),
+				fmt.Sprint(resp.Msg.GetTarget().GetPayloadType().String()),
+				fmt.Sprint(resp.Msg.GetTarget().GetTargetType()),
+				func() string {
+					if t := resp.Msg.GetTarget().GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+				func() string {
+					if t := resp.Msg.GetTarget().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newActionService_ListTargetsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1185,7 +1224,6 @@ func newActionService_ListTargetsCmd(getCfg func() *config.Config, getOutput fun
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.ListTargetsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1196,6 +1234,10 @@ func newActionService_ListTargetsCmd(getCfg func() *config.Config, getOutput fun
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1218,81 +1260,7 @@ func newActionService_ListTargetsCmd(getCfg func() *config.Config, getOutput fun
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListTargets")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListTargets(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ID", "NAME", "ENDPOINT", "SIGNING KEY", "PAYLOAD TYPE", "TARGET TYPE", "CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetTargets() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetId()),
-					fmt.Sprint(item.GetName()),
-					fmt.Sprint(item.GetEndpoint()),
-					fmt.Sprint(item.GetSigningKey()),
-					fmt.Sprint(item.GetPayloadType().String()),
-					func() string {
-						switch item.GetTargetType().(type) {
-						case *actionpb.Target_RestWebhook:
-							return "rest-webhook"
-						case *actionpb.Target_RestCall:
-							return "rest-call"
-						case *actionpb.Target_RestAsync:
-							return "rest-async"
-						default:
-							return ""
-						}
-					}(),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doActionService_ListTargets(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1304,6 +1272,75 @@ func newActionService_ListTargetsCmd(getCfg func() *config.Config, getOutput fun
 	return cmd
 }
 
+func doActionService_ListTargets(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.ListTargetsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListTargets")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.ListTargets...")
+	resp, err := svcClient.ListTargets(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ID", "NAME", "ENDPOINT", "SIGNING KEY", "PAYLOAD TYPE", "TARGET TYPE", "CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetTargets() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetId()),
+			fmt.Sprint(item.GetName()),
+			fmt.Sprint(item.GetEndpoint()),
+			fmt.Sprint(item.GetSigningKey()),
+			fmt.Sprint(item.GetPayloadType().String()),
+			fmt.Sprint(item.GetTargetType()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
+}
+
 func newActionService_AddPublicKeyCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 
 	cmd := &cobra.Command{
@@ -1313,7 +1350,6 @@ func newActionService_AddPublicKeyCmd(getCfg func() *config.Config, getOutput fu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.AddPublicKeyRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1324,6 +1360,10 @@ func newActionService_AddPublicKeyCmd(getCfg func() *config.Config, getOutput fu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1334,7 +1374,7 @@ func newActionService_AddPublicKeyCmd(getCfg func() *config.Config, getOutput fu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.TargetId = args[0]
 			} else if req.TargetId == "" {
@@ -1344,66 +1384,72 @@ func newActionService_AddPublicKeyCmd(getCfg func() *config.Config, getOutput fu
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/AddPublicKey")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.AddPublicKey(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"KEY ID", "CREATION DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetKeyId()),
-						func() string {
-							if t := resp.Msg.GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doActionService_AddPublicKey(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doActionService_AddPublicKey(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.AddPublicKeyRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/AddPublicKey")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.AddPublicKey...")
+	resp, err := svcClient.AddPublicKey(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"KEY ID", "CREATION DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetKeyId()),
+				func() string {
+					if t := resp.Msg.GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newActionService_ActivatePublicKeyCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1417,7 +1463,6 @@ func newActionService_ActivatePublicKeyCmd(getCfg func() *config.Config, getOutp
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.ActivatePublicKeyRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1428,6 +1473,10 @@ func newActionService_ActivatePublicKeyCmd(getCfg func() *config.Config, getOutp
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1438,7 +1487,7 @@ func newActionService_ActivatePublicKeyCmd(getCfg func() *config.Config, getOutp
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.TargetId = args[0]
 			} else if req.TargetId == "" {
@@ -1454,67 +1503,73 @@ func newActionService_ActivatePublicKeyCmd(getCfg func() *config.Config, getOutp
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ActivatePublicKey")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ActivatePublicKey(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doActionService_ActivatePublicKey(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_ActivatePublicKey_KeyId, "key-id", "", "KeyID is the unique identifier of the public key to activate.")
 
 	return cmd
+}
+
+func doActionService_ActivatePublicKey(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.ActivatePublicKeyRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ActivatePublicKey")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.ActivatePublicKey...")
+	resp, err := svcClient.ActivatePublicKey(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newActionService_DeactivatePublicKeyCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1528,7 +1583,6 @@ func newActionService_DeactivatePublicKeyCmd(getCfg func() *config.Config, getOu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.DeactivatePublicKeyRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1539,6 +1593,10 @@ func newActionService_DeactivatePublicKeyCmd(getCfg func() *config.Config, getOu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1549,7 +1607,7 @@ func newActionService_DeactivatePublicKeyCmd(getCfg func() *config.Config, getOu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.TargetId = args[0]
 			} else if req.TargetId == "" {
@@ -1565,67 +1623,73 @@ func newActionService_DeactivatePublicKeyCmd(getCfg func() *config.Config, getOu
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/DeactivatePublicKey")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeactivatePublicKey(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doActionService_DeactivatePublicKey(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeactivatePublicKey_KeyId, "key-id", "", "KeyID is the unique identifier of the public key to deactivate.")
 
 	return cmd
+}
+
+func doActionService_DeactivatePublicKey(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.DeactivatePublicKeyRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/DeactivatePublicKey")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.DeactivatePublicKey...")
+	resp, err := svcClient.DeactivatePublicKey(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newActionService_RemovePublicKeyCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1639,7 +1703,6 @@ func newActionService_RemovePublicKeyCmd(getCfg func() *config.Config, getOutput
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.RemovePublicKeyRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1650,6 +1713,10 @@ func newActionService_RemovePublicKeyCmd(getCfg func() *config.Config, getOutput
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1660,7 +1727,7 @@ func newActionService_RemovePublicKeyCmd(getCfg func() *config.Config, getOutput
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.TargetId = args[0]
 			} else if req.TargetId == "" {
@@ -1676,67 +1743,73 @@ func newActionService_RemovePublicKeyCmd(getCfg func() *config.Config, getOutput
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/RemovePublicKey")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.RemovePublicKey(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doActionService_RemovePublicKey(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_RemovePublicKey_KeyId, "key-id", "", "KeyID is the unique identifier of the public key to remove.")
 
 	return cmd
+}
+
+func doActionService_RemovePublicKey(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.RemovePublicKeyRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/RemovePublicKey")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.RemovePublicKey...")
+	resp, err := svcClient.RemovePublicKey(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newActionService_ListPublicKeysCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1750,7 +1823,6 @@ func newActionService_ListPublicKeysCmd(getCfg func() *config.Config, getOutput 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.ListPublicKeysRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1761,6 +1833,10 @@ func newActionService_ListPublicKeysCmd(getCfg func() *config.Config, getOutput 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1771,7 +1847,7 @@ func newActionService_ListPublicKeysCmd(getCfg func() *config.Config, getOutput 
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.TargetId = args[0]
 			} else if req.TargetId == "" {
@@ -1788,73 +1864,7 @@ func newActionService_ListPublicKeysCmd(getCfg func() *config.Config, getOutput 
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListPublicKeys")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListPublicKeys(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"KEY ID", "ACTIVE", "FINGERPRINT", "EXPIRATION DATE", "CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetPublicKeys() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetKeyId()),
-					fmt.Sprint(item.GetActive()),
-					fmt.Sprint(item.GetFingerprint()),
-					func() string {
-						if t := item.GetExpirationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doActionService_ListPublicKeys(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1864,6 +1874,78 @@ func newActionService_ListPublicKeysCmd(getCfg func() *config.Config, getOutput 
 	})
 
 	return cmd
+}
+
+func doActionService_ListPublicKeys(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.ListPublicKeysRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListPublicKeys")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.ListPublicKeys...")
+	resp, err := svcClient.ListPublicKeys(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"KEY ID", "ACTIVE", "FINGERPRINT", "EXPIRATION DATE", "CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetPublicKeys() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetKeyId()),
+			fmt.Sprint(item.GetActive()),
+			fmt.Sprint(item.GetFingerprint()),
+			func() string {
+				if t := item.GetExpirationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }
 
 func newActionService_SetExecutionCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1876,7 +1958,6 @@ func newActionService_SetExecutionCmd(getCfg func() *config.Config, getOutput fu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.SetExecutionRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1887,6 +1968,10 @@ func newActionService_SetExecutionCmd(getCfg func() *config.Config, getOutput fu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1899,70 +1984,75 @@ func newActionService_SetExecutionCmd(getCfg func() *config.Config, getOutput fu
 			}
 
 			if !useJSON {
-				// Repeated string fields not yet wired
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/SetExecution")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetExecution(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"SET DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetSetDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doActionService_SetExecution(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringSliceVar(&flag_SetExecution_Targets, "targets", nil, "Ordered list of targets called during the execution.")
 
 	return cmd
+}
+
+func doActionService_SetExecution(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.SetExecutionRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/SetExecution")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.SetExecution...")
+	resp, err := svcClient.SetExecution(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"SET DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetSetDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newActionService_ListExecutionsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1976,7 +2066,6 @@ func newActionService_ListExecutionsCmd(getCfg func() *config.Config, getOutput 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.ListExecutionsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1987,6 +2076,10 @@ func newActionService_ListExecutionsCmd(getCfg func() *config.Config, getOutput 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -2009,64 +2102,7 @@ func newActionService_ListExecutionsCmd(getCfg func() *config.Config, getOutput 
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListExecutions")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListExecutions(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetExecutions() {
-				rows = append(rows, []string{
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doActionService_ListExecutions(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -2078,6 +2114,69 @@ func newActionService_ListExecutionsCmd(getCfg func() *config.Config, getOutput 
 	return cmd
 }
 
+func doActionService_ListExecutions(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.ListExecutionsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListExecutions")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.ListExecutions...")
+	resp, err := svcClient.ListExecutions(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetExecutions() {
+		rows = append(rows, []string{
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
+}
+
 func newActionService_ListExecutionFunctionsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 
 	cmd := &cobra.Command{
@@ -2087,7 +2186,6 @@ func newActionService_ListExecutionFunctionsCmd(getCfg func() *config.Config, ge
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.ListExecutionFunctionsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -2098,6 +2196,10 @@ func newActionService_ListExecutionFunctionsCmd(getCfg func() *config.Config, ge
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -2112,50 +2214,56 @@ func newActionService_ListExecutionFunctionsCmd(getCfg func() *config.Config, ge
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListExecutionFunctions")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListExecutionFunctions(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-			output.Describe(resp.Msg)
-			_ = resp
-			return nil
+			return doActionService_ListExecutionFunctions(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doActionService_ListExecutionFunctions(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.ListExecutionFunctionsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListExecutionFunctions")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.ListExecutionFunctions...")
+	resp, err := svcClient.ListExecutionFunctions(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+	output.Describe(resp.Msg)
+	_ = resp
+	return nil
 }
 
 func newActionService_ListExecutionMethodsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -2167,7 +2275,6 @@ func newActionService_ListExecutionMethodsCmd(getCfg func() *config.Config, getO
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.ListExecutionMethodsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -2178,6 +2285,10 @@ func newActionService_ListExecutionMethodsCmd(getCfg func() *config.Config, getO
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -2192,50 +2303,56 @@ func newActionService_ListExecutionMethodsCmd(getCfg func() *config.Config, getO
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListExecutionMethods")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListExecutionMethods(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-			output.Describe(resp.Msg)
-			_ = resp
-			return nil
+			return doActionService_ListExecutionMethods(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doActionService_ListExecutionMethods(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.ListExecutionMethodsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListExecutionMethods")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.ListExecutionMethods...")
+	resp, err := svcClient.ListExecutionMethods(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+	output.Describe(resp.Msg)
+	_ = resp
+	return nil
 }
 
 func newActionService_ListExecutionServicesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -2247,7 +2364,6 @@ func newActionService_ListExecutionServicesCmd(getCfg func() *config.Config, get
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &actionpb.ListExecutionServicesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -2258,6 +2374,10 @@ func newActionService_ListExecutionServicesCmd(getCfg func() *config.Config, get
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -2272,48 +2392,54 @@ func newActionService_ListExecutionServicesCmd(getCfg func() *config.Config, get
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListExecutionServices")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListExecutionServices(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-			output.Describe(resp.Msg)
-			_ = resp
-			return nil
+			return doActionService_ListExecutionServices(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doActionService_ListExecutionServices(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *actionpb.ListExecutionServicesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.action.v2.ActionService/ListExecutionServices")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := actionconnect.NewActionServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ActionService.ListExecutionServices...")
+	resp, err := svcClient.ListExecutionServices(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+	output.Describe(resp.Msg)
+	_ = resp
+	return nil
 }

@@ -60,7 +60,6 @@ func newIdentityProviderService_GetIDPByIDCmd(getCfg func() *config.Config, getO
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &idppb.GetIDPByIDRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -71,6 +70,10 @@ func newIdentityProviderService_GetIDPByIDCmd(getCfg func() *config.Config, getO
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -88,64 +91,70 @@ func newIdentityProviderService_GetIDPByIDCmd(getCfg func() *config.Config, getO
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.idp.v2.IdentityProviderService/GetIDPByID")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := idpconnect.NewIdentityProviderServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetIDPByID(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "ORGANIZATION ID", "STATE", "NAME", "TYPE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetIdp().GetId()),
-						fmt.Sprint(resp.Msg.GetIdp().GetDetails().GetResourceOwner()),
-						fmt.Sprint(resp.Msg.GetIdp().GetState().String()),
-						fmt.Sprint(resp.Msg.GetIdp().GetName()),
-						fmt.Sprint(resp.Msg.GetIdp().GetType().String()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doIdentityProviderService_GetIDPByID(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_GetIDPByID_Id, "id", "", "Set id")
 
 	return cmd
+}
+
+func doIdentityProviderService_GetIDPByID(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *idppb.GetIDPByIDRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.idp.v2.IdentityProviderService/GetIDPByID")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := idpconnect.NewIdentityProviderServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling IdentityProviderService.GetIDPByID...")
+	resp, err := svcClient.GetIDPByID(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "ORGANIZATION ID", "STATE", "NAME", "TYPE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetIdp().GetId()),
+				fmt.Sprint(resp.Msg.GetIdp().GetDetails().GetResourceOwner()),
+				fmt.Sprint(resp.Msg.GetIdp().GetState().String()),
+				fmt.Sprint(resp.Msg.GetIdp().GetName()),
+				fmt.Sprint(resp.Msg.GetIdp().GetType().String()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }

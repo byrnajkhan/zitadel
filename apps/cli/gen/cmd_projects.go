@@ -327,7 +327,6 @@ func newProjectService_CreateProjectCmd(getCfg func() *config.Config, getOutput 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.CreateProjectRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -338,6 +337,10 @@ func newProjectService_CreateProjectCmd(getCfg func() *config.Config, getOutput 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -377,62 +380,7 @@ func newProjectService_CreateProjectCmd(getCfg func() *config.Config, getOutput 
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/CreateProject")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.CreateProject(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"PROJECT ID", "CREATION DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetProjectId()),
-						func() string {
-							if t := resp.Msg.GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_CreateProject(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -450,6 +398,67 @@ func newProjectService_CreateProjectCmd(getCfg func() *config.Config, getOutput 
 	return cmd
 }
 
+func doProjectService_CreateProject(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.CreateProjectRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/CreateProject")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.CreateProject...")
+	resp, err := svcClient.CreateProject(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"PROJECT ID", "CREATION DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetProjectId()),
+				func() string {
+					if t := resp.Msg.GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
+}
+
 func newProjectService_UpdateProjectCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 	var flag_UpdateProject_Name string
 	var flag_UpdateProject_ProjectRoleAssertion bool
@@ -465,7 +474,6 @@ func newProjectService_UpdateProjectCmd(getCfg func() *config.Config, getOutput 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.UpdateProjectRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -476,6 +484,10 @@ func newProjectService_UpdateProjectCmd(getCfg func() *config.Config, getOutput 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -486,7 +498,7 @@ func newProjectService_UpdateProjectCmd(getCfg func() *config.Config, getOutput 
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -516,61 +528,7 @@ func newProjectService_UpdateProjectCmd(getCfg func() *config.Config, getOutput 
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/UpdateProject")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.UpdateProject(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_UpdateProject(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -586,6 +544,66 @@ func newProjectService_UpdateProjectCmd(getCfg func() *config.Config, getOutput 
 	return cmd
 }
 
+func doProjectService_UpdateProject(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.UpdateProjectRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/UpdateProject")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.UpdateProject...")
+	resp, err := svcClient.UpdateProject(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
+}
+
 func newProjectService_DeleteProjectCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 
 	cmd := &cobra.Command{
@@ -595,7 +613,6 @@ func newProjectService_DeleteProjectCmd(getCfg func() *config.Config, getOutput 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.DeleteProjectRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -606,6 +623,10 @@ func newProjectService_DeleteProjectCmd(getCfg func() *config.Config, getOutput 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -616,7 +637,7 @@ func newProjectService_DeleteProjectCmd(getCfg func() *config.Config, getOutput 
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -626,65 +647,71 @@ func newProjectService_DeleteProjectCmd(getCfg func() *config.Config, getOutput 
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/DeleteProject")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteProject(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_DeleteProject(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doProjectService_DeleteProject(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.DeleteProjectRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/DeleteProject")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.DeleteProject...")
+	resp, err := svcClient.DeleteProject(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_GetProjectCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -696,7 +723,6 @@ func newProjectService_GetProjectCmd(getCfg func() *config.Config, getOutput fun
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.GetProjectRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -707,6 +733,10 @@ func newProjectService_GetProjectCmd(getCfg func() *config.Config, getOutput fun
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -717,7 +747,7 @@ func newProjectService_GetProjectCmd(getCfg func() *config.Config, getOutput fun
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -727,82 +757,88 @@ func newProjectService_GetProjectCmd(getCfg func() *config.Config, getOutput fun
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/GetProject")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GetProject(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"ID", "ORGANIZATION ID", "GRANTED ORGANIZATION ID", "NAME", "STATE", "PROJECT ROLE ASSERTION", "AUTHORIZATION REQUIRED", "PROJECT ACCESS REQUIRED", "PRIVATE LABELING SETTING", "GRANTED ORGANIZATION NAME", "GRANTED STATE", "CREATION DATE", "CHANGE DATE"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetProject().GetProjectId()),
-						fmt.Sprint(resp.Msg.GetProject().GetOrganizationId()),
-						fmt.Sprint(resp.Msg.GetProject().GetGrantedOrganizationId()),
-						fmt.Sprint(resp.Msg.GetProject().GetName()),
-						fmt.Sprint(resp.Msg.GetProject().GetState().String()),
-						fmt.Sprint(resp.Msg.GetProject().GetProjectRoleAssertion()),
-						fmt.Sprint(resp.Msg.GetProject().GetAuthorizationRequired()),
-						fmt.Sprint(resp.Msg.GetProject().GetProjectAccessRequired()),
-						fmt.Sprint(resp.Msg.GetProject().GetPrivateLabelingSetting().String()),
-						fmt.Sprint(resp.Msg.GetProject().GetGrantedOrganizationName()),
-						fmt.Sprint(resp.Msg.GetProject().GetGrantedState().String()),
-						func() string {
-							if t := resp.Msg.GetProject().GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-						func() string {
-							if t := resp.Msg.GetProject().GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_GetProject(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doProjectService_GetProject(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.GetProjectRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/GetProject")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.GetProject...")
+	resp, err := svcClient.GetProject(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"ID", "ORGANIZATION ID", "GRANTED ORGANIZATION ID", "NAME", "STATE", "PROJECT ROLE ASSERTION", "AUTHORIZATION REQUIRED", "PROJECT ACCESS REQUIRED", "PRIVATE LABELING SETTING", "GRANTED ORGANIZATION NAME", "GRANTED STATE", "CREATION DATE", "CHANGE DATE"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetProject().GetProjectId()),
+				fmt.Sprint(resp.Msg.GetProject().GetOrganizationId()),
+				fmt.Sprint(resp.Msg.GetProject().GetGrantedOrganizationId()),
+				fmt.Sprint(resp.Msg.GetProject().GetName()),
+				fmt.Sprint(resp.Msg.GetProject().GetState().String()),
+				fmt.Sprint(resp.Msg.GetProject().GetProjectRoleAssertion()),
+				fmt.Sprint(resp.Msg.GetProject().GetAuthorizationRequired()),
+				fmt.Sprint(resp.Msg.GetProject().GetProjectAccessRequired()),
+				fmt.Sprint(resp.Msg.GetProject().GetPrivateLabelingSetting().String()),
+				fmt.Sprint(resp.Msg.GetProject().GetGrantedOrganizationName()),
+				fmt.Sprint(resp.Msg.GetProject().GetGrantedState().String()),
+				func() string {
+					if t := resp.Msg.GetProject().GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+				func() string {
+					if t := resp.Msg.GetProject().GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_ListProjectsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -816,7 +852,6 @@ func newProjectService_ListProjectsCmd(getCfg func() *config.Config, getOutput f
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.ListProjectsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -827,6 +862,10 @@ func newProjectService_ListProjectsCmd(getCfg func() *config.Config, getOutput f
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -849,75 +888,7 @@ func newProjectService_ListProjectsCmd(getCfg func() *config.Config, getOutput f
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ListProjects")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListProjects(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ID", "ORGANIZATION ID", "GRANTED ORGANIZATION ID", "NAME", "STATE", "PROJECT ROLE ASSERTION", "AUTHORIZATION REQUIRED", "PROJECT ACCESS REQUIRED", "PRIVATE LABELING SETTING", "GRANTED ORGANIZATION NAME", "GRANTED STATE", "CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetProjects() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetProjectId()),
-					fmt.Sprint(item.GetOrganizationId()),
-					fmt.Sprint(item.GetGrantedOrganizationId()),
-					fmt.Sprint(item.GetName()),
-					fmt.Sprint(item.GetState().String()),
-					fmt.Sprint(item.GetProjectRoleAssertion()),
-					fmt.Sprint(item.GetAuthorizationRequired()),
-					fmt.Sprint(item.GetProjectAccessRequired()),
-					fmt.Sprint(item.GetPrivateLabelingSetting().String()),
-					fmt.Sprint(item.GetGrantedOrganizationName()),
-					fmt.Sprint(item.GetGrantedState().String()),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doProjectService_ListProjects(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -929,6 +900,80 @@ func newProjectService_ListProjectsCmd(getCfg func() *config.Config, getOutput f
 	return cmd
 }
 
+func doProjectService_ListProjects(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.ListProjectsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ListProjects")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.ListProjects...")
+	resp, err := svcClient.ListProjects(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ID", "ORGANIZATION ID", "GRANTED ORGANIZATION ID", "NAME", "STATE", "PROJECT ROLE ASSERTION", "AUTHORIZATION REQUIRED", "PROJECT ACCESS REQUIRED", "PRIVATE LABELING SETTING", "GRANTED ORGANIZATION NAME", "GRANTED STATE", "CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetProjects() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetProjectId()),
+			fmt.Sprint(item.GetOrganizationId()),
+			fmt.Sprint(item.GetGrantedOrganizationId()),
+			fmt.Sprint(item.GetName()),
+			fmt.Sprint(item.GetState().String()),
+			fmt.Sprint(item.GetProjectRoleAssertion()),
+			fmt.Sprint(item.GetAuthorizationRequired()),
+			fmt.Sprint(item.GetProjectAccessRequired()),
+			fmt.Sprint(item.GetPrivateLabelingSetting().String()),
+			fmt.Sprint(item.GetGrantedOrganizationName()),
+			fmt.Sprint(item.GetGrantedState().String()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
+}
+
 func newProjectService_DeactivateProjectCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 
 	cmd := &cobra.Command{
@@ -938,7 +983,6 @@ func newProjectService_DeactivateProjectCmd(getCfg func() *config.Config, getOut
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.DeactivateProjectRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -949,6 +993,10 @@ func newProjectService_DeactivateProjectCmd(getCfg func() *config.Config, getOut
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -959,7 +1007,7 @@ func newProjectService_DeactivateProjectCmd(getCfg func() *config.Config, getOut
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -969,65 +1017,71 @@ func newProjectService_DeactivateProjectCmd(getCfg func() *config.Config, getOut
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/DeactivateProject")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeactivateProject(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_DeactivateProject(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doProjectService_DeactivateProject(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.DeactivateProjectRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/DeactivateProject")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.DeactivateProject...")
+	resp, err := svcClient.DeactivateProject(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_ActivateProjectCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1039,7 +1093,6 @@ func newProjectService_ActivateProjectCmd(getCfg func() *config.Config, getOutpu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.ActivateProjectRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1050,6 +1103,10 @@ func newProjectService_ActivateProjectCmd(getCfg func() *config.Config, getOutpu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1060,7 +1117,7 @@ func newProjectService_ActivateProjectCmd(getCfg func() *config.Config, getOutpu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -1070,65 +1127,71 @@ func newProjectService_ActivateProjectCmd(getCfg func() *config.Config, getOutpu
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ActivateProject")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ActivateProject(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_ActivateProject(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doProjectService_ActivateProject(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.ActivateProjectRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ActivateProject")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.ActivateProject...")
+	resp, err := svcClient.ActivateProject(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_AddProjectRoleCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1144,7 +1207,6 @@ func newProjectService_AddProjectRoleCmd(getCfg func() *config.Config, getOutput
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.AddProjectRoleRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1155,6 +1217,10 @@ func newProjectService_AddProjectRoleCmd(getCfg func() *config.Config, getOutput
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1165,7 +1231,7 @@ func newProjectService_AddProjectRoleCmd(getCfg func() *config.Config, getOutput
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -1190,61 +1256,7 @@ func newProjectService_AddProjectRoleCmd(getCfg func() *config.Config, getOutput
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/AddProjectRole")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.AddProjectRole(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CREATION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_AddProjectRole(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1253,6 +1265,66 @@ func newProjectService_AddProjectRoleCmd(getCfg func() *config.Config, getOutput
 	cmd.Flags().StringVar(&flag_AddProjectRole_Group, "group", "", "Group allows grouping roles for display purposes. Zitadel will not handle it in any way.")
 
 	return cmd
+}
+
+func doProjectService_AddProjectRole(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.AddProjectRoleRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/AddProjectRole")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.AddProjectRole...")
+	resp, err := svcClient.AddProjectRole(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CREATION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_UpdateProjectRoleCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1268,7 +1340,6 @@ func newProjectService_UpdateProjectRoleCmd(getCfg func() *config.Config, getOut
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.UpdateProjectRoleRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1279,6 +1350,10 @@ func newProjectService_UpdateProjectRoleCmd(getCfg func() *config.Config, getOut
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1289,7 +1364,7 @@ func newProjectService_UpdateProjectRoleCmd(getCfg func() *config.Config, getOut
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -1314,61 +1389,7 @@ func newProjectService_UpdateProjectRoleCmd(getCfg func() *config.Config, getOut
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/UpdateProjectRole")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.UpdateProjectRole(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_UpdateProjectRole(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1377,6 +1398,66 @@ func newProjectService_UpdateProjectRoleCmd(getCfg func() *config.Config, getOut
 	cmd.Flags().StringVar(&flag_UpdateProjectRole_Group, "group", "", "Group allows grouping roles for display purposes. Zitadel will not handle it in any way.")
 
 	return cmd
+}
+
+func doProjectService_UpdateProjectRole(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.UpdateProjectRoleRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/UpdateProjectRole")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.UpdateProjectRole...")
+	resp, err := svcClient.UpdateProjectRole(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_RemoveProjectRoleCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1390,7 +1471,6 @@ func newProjectService_RemoveProjectRoleCmd(getCfg func() *config.Config, getOut
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.RemoveProjectRoleRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1401,6 +1481,10 @@ func newProjectService_RemoveProjectRoleCmd(getCfg func() *config.Config, getOut
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1411,7 +1495,7 @@ func newProjectService_RemoveProjectRoleCmd(getCfg func() *config.Config, getOut
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -1427,67 +1511,73 @@ func newProjectService_RemoveProjectRoleCmd(getCfg func() *config.Config, getOut
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/RemoveProjectRole")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.RemoveProjectRole(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"REMOVAL DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetRemovalDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_RemoveProjectRole(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_RemoveProjectRole_RoleKey, "role-key", "", "RoleKey is the key of the role to be removed.")
 
 	return cmd
+}
+
+func doProjectService_RemoveProjectRole(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.RemoveProjectRoleRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/RemoveProjectRole")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.RemoveProjectRole...")
+	resp, err := svcClient.RemoveProjectRole(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"REMOVAL DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetRemovalDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_ListProjectRolesCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1501,7 +1591,6 @@ func newProjectService_ListProjectRolesCmd(getCfg func() *config.Config, getOutp
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.ListProjectRolesRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1512,6 +1601,10 @@ func newProjectService_ListProjectRolesCmd(getCfg func() *config.Config, getOutp
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1522,7 +1615,7 @@ func newProjectService_ListProjectRolesCmd(getCfg func() *config.Config, getOutp
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -1540,68 +1633,7 @@ func newProjectService_ListProjectRolesCmd(getCfg func() *config.Config, getOutp
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ListProjectRoles")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListProjectRoles(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"PROJECT ID", "KEY", "DISPLAY NAME", "GROUP", "CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetProjectRoles() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetProjectId()),
-					fmt.Sprint(item.GetKey()),
-					fmt.Sprint(item.GetDisplayName()),
-					fmt.Sprint(item.GetGroup()),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doProjectService_ListProjectRoles(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1611,6 +1643,73 @@ func newProjectService_ListProjectRolesCmd(getCfg func() *config.Config, getOutp
 	})
 
 	return cmd
+}
+
+func doProjectService_ListProjectRoles(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.ListProjectRolesRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ListProjectRoles")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.ListProjectRoles...")
+	resp, err := svcClient.ListProjectRoles(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"PROJECT ID", "KEY", "DISPLAY NAME", "GROUP", "CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetProjectRoles() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetProjectId()),
+			fmt.Sprint(item.GetKey()),
+			fmt.Sprint(item.GetDisplayName()),
+			fmt.Sprint(item.GetGroup()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }
 
 func newProjectService_CreateProjectGrantCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1625,7 +1724,6 @@ func newProjectService_CreateProjectGrantCmd(getCfg func() *config.Config, getOu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.CreateProjectGrantRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1636,6 +1734,10 @@ func newProjectService_CreateProjectGrantCmd(getCfg func() *config.Config, getOu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1646,7 +1748,7 @@ func newProjectService_CreateProjectGrantCmd(getCfg func() *config.Config, getOu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -1660,64 +1762,9 @@ func newProjectService_CreateProjectGrantCmd(getCfg func() *config.Config, getOu
 				if flag_CreateProjectGrant_GrantedOrganizationId != "" {
 					req.GrantedOrganizationId = flag_CreateProjectGrant_GrantedOrganizationId
 				}
-				// Repeated string fields not yet wired
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/CreateProjectGrant")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.CreateProjectGrant(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CREATION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_CreateProjectGrant(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1725,6 +1772,66 @@ func newProjectService_CreateProjectGrantCmd(getCfg func() *config.Config, getOu
 	cmd.Flags().StringSliceVar(&flag_CreateProjectGrant_RoleKeys, "role-keys", nil, "RoleKeys is a list of roles to be granted to the organization for self management.")
 
 	return cmd
+}
+
+func doProjectService_CreateProjectGrant(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.CreateProjectGrantRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/CreateProjectGrant")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.CreateProjectGrant...")
+	resp, err := svcClient.CreateProjectGrant(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CREATION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_UpdateProjectGrantCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1739,7 +1846,6 @@ func newProjectService_UpdateProjectGrantCmd(getCfg func() *config.Config, getOu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.UpdateProjectGrantRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1750,6 +1856,10 @@ func newProjectService_UpdateProjectGrantCmd(getCfg func() *config.Config, getOu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1760,7 +1870,7 @@ func newProjectService_UpdateProjectGrantCmd(getCfg func() *config.Config, getOu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -1774,64 +1884,9 @@ func newProjectService_UpdateProjectGrantCmd(getCfg func() *config.Config, getOu
 				if flag_UpdateProjectGrant_GrantedOrganizationId != "" {
 					req.GrantedOrganizationId = flag_UpdateProjectGrant_GrantedOrganizationId
 				}
-				// Repeated string fields not yet wired
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/UpdateProjectGrant")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.UpdateProjectGrant(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_UpdateProjectGrant(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1839,6 +1894,66 @@ func newProjectService_UpdateProjectGrantCmd(getCfg func() *config.Config, getOu
 	cmd.Flags().StringSliceVar(&flag_UpdateProjectGrant_RoleKeys, "role-keys", nil, "RoleKeys is a list of roles to be granted to the organization for self management.")
 
 	return cmd
+}
+
+func doProjectService_UpdateProjectGrant(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.UpdateProjectGrantRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/UpdateProjectGrant")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.UpdateProjectGrant...")
+	resp, err := svcClient.UpdateProjectGrant(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_DeleteProjectGrantCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1852,7 +1967,6 @@ func newProjectService_DeleteProjectGrantCmd(getCfg func() *config.Config, getOu
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.DeleteProjectGrantRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1863,6 +1977,10 @@ func newProjectService_DeleteProjectGrantCmd(getCfg func() *config.Config, getOu
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1873,7 +1991,7 @@ func newProjectService_DeleteProjectGrantCmd(getCfg func() *config.Config, getOu
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -1889,67 +2007,73 @@ func newProjectService_DeleteProjectGrantCmd(getCfg func() *config.Config, getOu
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/DeleteProjectGrant")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteProjectGrant(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_DeleteProjectGrant(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeleteProjectGrant_GrantedOrganizationId, "granted-organization-id", "", "GrantedOrganizationID is the unique identifier of the organization the project was granted to.")
 
 	return cmd
+}
+
+func doProjectService_DeleteProjectGrant(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.DeleteProjectGrantRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/DeleteProjectGrant")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.DeleteProjectGrant...")
+	resp, err := svcClient.DeleteProjectGrant(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_DeactivateProjectGrantCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1963,7 +2087,6 @@ func newProjectService_DeactivateProjectGrantCmd(getCfg func() *config.Config, g
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.DeactivateProjectGrantRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1974,6 +2097,10 @@ func newProjectService_DeactivateProjectGrantCmd(getCfg func() *config.Config, g
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1984,7 +2111,7 @@ func newProjectService_DeactivateProjectGrantCmd(getCfg func() *config.Config, g
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -2000,67 +2127,73 @@ func newProjectService_DeactivateProjectGrantCmd(getCfg func() *config.Config, g
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/DeactivateProjectGrant")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeactivateProjectGrant(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_DeactivateProjectGrant(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeactivateProjectGrant_GrantedOrganizationId, "granted-organization-id", "", "GrantedOrganizationID is the unique identifier of the organization the project was granted to.")
 
 	return cmd
+}
+
+func doProjectService_DeactivateProjectGrant(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.DeactivateProjectGrantRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/DeactivateProjectGrant")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.DeactivateProjectGrant...")
+	resp, err := svcClient.DeactivateProjectGrant(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_ActivateProjectGrantCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -2074,7 +2207,6 @@ func newProjectService_ActivateProjectGrantCmd(getCfg func() *config.Config, get
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.ActivateProjectGrantRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -2085,6 +2217,10 @@ func newProjectService_ActivateProjectGrantCmd(getCfg func() *config.Config, get
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -2095,7 +2231,7 @@ func newProjectService_ActivateProjectGrantCmd(getCfg func() *config.Config, get
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.ProjectId = args[0]
 			} else if req.ProjectId == "" {
@@ -2111,67 +2247,73 @@ func newProjectService_ActivateProjectGrantCmd(getCfg func() *config.Config, get
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ActivateProjectGrant")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ActivateProjectGrant(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doProjectService_ActivateProjectGrant(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_ActivateProjectGrant_GrantedOrganizationId, "granted-organization-id", "", "GrantedOrganizationID is the unique identifier of the organization the project was granted to.")
 
 	return cmd
+}
+
+func doProjectService_ActivateProjectGrant(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.ActivateProjectGrantRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ActivateProjectGrant")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.ActivateProjectGrant...")
+	resp, err := svcClient.ActivateProjectGrant(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newProjectService_ListProjectGrantsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -2187,7 +2329,6 @@ func newProjectService_ListProjectGrantsCmd(getCfg func() *config.Config, getOut
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &projectpb.ListProjectGrantsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -2198,6 +2339,10 @@ func newProjectService_ListProjectGrantsCmd(getCfg func() *config.Config, getOut
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -2218,90 +2363,33 @@ func newProjectService_ListProjectGrantsCmd(getCfg func() *config.Config, getOut
 					ev := projectpb.ProjectGrantFieldName(enumVal)
 					req.SortingColumn = &ev
 				}
-			}
-
-			// Convenience filter: --organization-id → OrganizationIdFilter in Filters
-			if convFilter_ListProjectGrants_OrganizationIdFilter != "" {
-				req.Filters = append(req.Filters, &projectpb.ProjectGrantSearchFilter{
-					Filter: &projectpb.ProjectGrantSearchFilter_OrganizationIdFilter{
-						OrganizationIdFilter: &filterv2.IDFilter{Id: convFilter_ListProjectGrants_OrganizationIdFilter},
-					},
-				})
-			}
-
-			// Convenience filter: --granted-organization-id → GrantedOrganizationIdFilter in Filters
-			if convFilter_ListProjectGrants_GrantedOrganizationIdFilter != "" {
-				req.Filters = append(req.Filters, &projectpb.ProjectGrantSearchFilter{
-					Filter: &projectpb.ProjectGrantSearchFilter_GrantedOrganizationIdFilter{
-						GrantedOrganizationIdFilter: &filterv2.IDFilter{Id: convFilter_ListProjectGrants_GrantedOrganizationIdFilter},
-					},
-				})
-			}
-
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
+				if convFilter_ListProjectGrants_OrganizationIdFilter != "" {
+					if req.Filters == nil {
+						req.Filters = []*projectpb.ProjectGrantSearchFilter{}
+					}
+					req.Filters = append(req.Filters, &projectpb.ProjectGrantSearchFilter{
+						Filter: &projectpb.ProjectGrantSearchFilter_OrganizationIdFilter{
+							OrganizationIdFilter: &filterv2.IDFilter{
+								Id: convFilter_ListProjectGrants_OrganizationIdFilter,
+							},
+						},
+					})
 				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ListProjectGrants")),
-					"request": json.RawMessage(reqJSON),
+				if convFilter_ListProjectGrants_GrantedOrganizationIdFilter != "" {
+					if req.Filters == nil {
+						req.Filters = []*projectpb.ProjectGrantSearchFilter{}
+					}
+					req.Filters = append(req.Filters, &projectpb.ProjectGrantSearchFilter{
+						Filter: &projectpb.ProjectGrantSearchFilter_GrantedOrganizationIdFilter{
+							GrantedOrganizationIdFilter: &filterv2.IDFilter{
+								Id: convFilter_ListProjectGrants_GrantedOrganizationIdFilter,
+							},
+						},
+					})
 				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
 			}
 
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListProjectGrants(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ORGANIZATION ID", "GRANTED ORGANIZATION ID", "PROJECT ID", "GRANTED ORGANIZATION NAME", "PROJECT NAME", "STATE", "CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetProjectGrants() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetOrganizationId()),
-					fmt.Sprint(item.GetGrantedOrganizationId()),
-					fmt.Sprint(item.GetProjectId()),
-					fmt.Sprint(item.GetGrantedOrganizationName()),
-					fmt.Sprint(item.GetProjectName()),
-					fmt.Sprint(item.GetState().String()),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doProjectService_ListProjectGrants(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -2309,8 +2397,78 @@ func newProjectService_ListProjectGrantsCmd(getCfg func() *config.Config, getOut
 	_ = cmd.RegisterFlagCompletionFunc("sorting-column", func(_ *cobra.Command, _ []string, _ string) ([]string, cobra.ShellCompDirective) {
 		return []string{"PROJECT_GRANT_FIELD_NAME_UNSPECIFIED", "PROJECT_GRANT_FIELD_NAME_PROJECT_ID", "PROJECT_GRANT_FIELD_NAME_CREATION_DATE", "PROJECT_GRANT_FIELD_NAME_CHANGE_DATE"}, cobra.ShellCompDirectiveNoFileComp
 	})
+
 	cmd.Flags().StringVar(&convFilter_ListProjectGrants_OrganizationIdFilter, "organization-id", "", "Filter by organization id")
 	cmd.Flags().StringVar(&convFilter_ListProjectGrants_GrantedOrganizationIdFilter, "granted-organization-id", "", "Filter by granted organization id")
 
 	return cmd
+}
+
+func doProjectService_ListProjectGrants(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *projectpb.ListProjectGrantsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.project.v2.ProjectService/ListProjectGrants")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := projectconnect.NewProjectServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling ProjectService.ListProjectGrants...")
+	resp, err := svcClient.ListProjectGrants(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ORGANIZATION ID", "GRANTED ORGANIZATION ID", "PROJECT ID", "GRANTED ORGANIZATION NAME", "PROJECT NAME", "STATE", "CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetProjectGrants() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetOrganizationId()),
+			fmt.Sprint(item.GetGrantedOrganizationId()),
+			fmt.Sprint(item.GetProjectId()),
+			fmt.Sprint(item.GetGrantedOrganizationName()),
+			fmt.Sprint(item.GetProjectName()),
+			fmt.Sprint(item.GetState().String()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }

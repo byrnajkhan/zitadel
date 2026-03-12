@@ -1,18 +1,20 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
-	"strings"
+	"runtime"
 
 	"github.com/zitadel/zitadel/apps/cli/cmd"
+	"github.com/zitadel/zitadel/apps/cli/internal/client"
+	"github.com/zitadel/zitadel/apps/cli/internal/output"
 )
 
 var version = "dev" // overridden at build time via -ldflags
 
 func main() {
 	cmd.SetVersion(version)
+	client.UserAgent = fmt.Sprintf("zitadel-cli/%s (%s/%s)", version, runtime.GOOS, runtime.GOARCH)
 	root := cmd.NewRootCmd()
 	if err := root.Execute(); err != nil {
 		execCmd, _, _ := root.Find(os.Args[1:])
@@ -22,35 +24,7 @@ func main() {
 		}
 
 		outputFlag, _ := root.PersistentFlags().GetString("output")
-		if outputFlag == "json" || isStdoutPiped() {
-			je := struct {
-				Error string `json:"error"`
-				Code  string `json:"code,omitempty"`
-				Hint  string `json:"hint"`
-			}{
-				Error: err.Error(),
-				Hint:  fmt.Sprintf("Run '%s -h' for help.", tip),
-			}
-			// Extract connect error code from "[CODE] message" format.
-			if msg := err.Error(); strings.HasPrefix(msg, "[") {
-				if idx := strings.Index(msg, "] "); idx > 0 {
-					je.Code = msg[1:idx]
-					je.Error = msg[idx+2:]
-				}
-			}
-			data, _ := json.MarshalIndent(je, "", "  ")
-			fmt.Fprintln(os.Stderr, string(data))
-		} else {
-			fmt.Fprintf(os.Stderr, "Error: %v\n\nRun '%s -h' for help.\n", err, tip)
-		}
+		output.HandleError(err, outputFlag, tip, os.Stderr)
 		os.Exit(1)
 	}
-}
-
-func isStdoutPiped() bool {
-	fi, err := os.Stdout.Stat()
-	if err != nil {
-		return false
-	}
-	return fi.Mode()&os.ModeCharDevice == 0
 }

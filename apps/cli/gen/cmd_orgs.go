@@ -258,7 +258,6 @@ func newOrganizationService_AddOrganizationCmd(getCfg func() *config.Config, get
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.AddOrganizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -269,6 +268,10 @@ func newOrganizationService_AddOrganizationCmd(getCfg func() *config.Config, get
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -292,55 +295,7 @@ func newOrganizationService_AddOrganizationCmd(getCfg func() *config.Config, get
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/AddOrganization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.AddOrganization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"USER ID", "EMAIL CODE", "PHONE CODE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetCreatedAdmins() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetUserId()),
-					fmt.Sprint(item.GetEmailCode()),
-					fmt.Sprint(item.GetPhoneCode()),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doOrganizationService_AddOrganization(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -348,6 +303,60 @@ func newOrganizationService_AddOrganizationCmd(getCfg func() *config.Config, get
 	cmd.Flags().StringVar(&flag_AddOrganization_OrganizationId, "organization-id", "", "OrganizationID is the unique identifier of the organization. This field is optional.")
 
 	return cmd
+}
+
+func doOrganizationService_AddOrganization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.AddOrganizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/AddOrganization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.AddOrganization...")
+	resp, err := svcClient.AddOrganization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"USER ID", "EMAIL CODE", "PHONE CODE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetCreatedAdmins() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetUserId()),
+			fmt.Sprint(item.GetEmailCode()),
+			fmt.Sprint(item.GetPhoneCode()),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }
 
 func newOrganizationService_UpdateOrganizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -361,7 +370,6 @@ func newOrganizationService_UpdateOrganizationCmd(getCfg func() *config.Config, 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.UpdateOrganizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -372,6 +380,10 @@ func newOrganizationService_UpdateOrganizationCmd(getCfg func() *config.Config, 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -382,7 +394,7 @@ func newOrganizationService_UpdateOrganizationCmd(getCfg func() *config.Config, 
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -398,67 +410,73 @@ func newOrganizationService_UpdateOrganizationCmd(getCfg func() *config.Config, 
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/UpdateOrganization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.UpdateOrganization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_UpdateOrganization(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_UpdateOrganization_Name, "name", "", "Name is the new name for the organization to be set.")
 
 	return cmd
+}
+
+func doOrganizationService_UpdateOrganization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.UpdateOrganizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/UpdateOrganization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.UpdateOrganization...")
+	resp, err := svcClient.UpdateOrganization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_ListOrganizationsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -475,7 +493,6 @@ func newOrganizationService_ListOrganizationsCmd(getCfg func() *config.Config, g
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.ListOrganizationsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -486,6 +503,10 @@ func newOrganizationService_ListOrganizationsCmd(getCfg func() *config.Config, g
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -525,57 +546,7 @@ func newOrganizationService_ListOrganizationsCmd(getCfg func() *config.Config, g
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/ListOrganizations")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListOrganizations(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ID", "ORGANIZATION ID", "STATE", "NAME", "PRIMARY DOMAIN"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetResult() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetId()),
-					fmt.Sprint(item.GetDetails().GetResourceOwner()),
-					fmt.Sprint(item.GetState().String()),
-					fmt.Sprint(item.GetName()),
-					fmt.Sprint(item.GetPrimaryDomain()),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doOrganizationService_ListOrganizations(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -590,6 +561,62 @@ func newOrganizationService_ListOrganizationsCmd(getCfg func() *config.Config, g
 	return cmd
 }
 
+func doOrganizationService_ListOrganizations(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.ListOrganizationsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/ListOrganizations")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.ListOrganizations...")
+	resp, err := svcClient.ListOrganizations(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ID", "ORGANIZATION ID", "STATE", "NAME", "PRIMARY DOMAIN"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetResult() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetId()),
+			fmt.Sprint(item.GetDetails().GetResourceOwner()),
+			fmt.Sprint(item.GetState().String()),
+			fmt.Sprint(item.GetName()),
+			fmt.Sprint(item.GetPrimaryDomain()),
+		})
+	}
+	output.Table(header, rows)
+	return nil
+}
+
 func newOrganizationService_DeleteOrganizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
 
 	cmd := &cobra.Command{
@@ -599,7 +626,6 @@ func newOrganizationService_DeleteOrganizationCmd(getCfg func() *config.Config, 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.DeleteOrganizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -610,6 +636,10 @@ func newOrganizationService_DeleteOrganizationCmd(getCfg func() *config.Config, 
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -620,7 +650,7 @@ func newOrganizationService_DeleteOrganizationCmd(getCfg func() *config.Config, 
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -630,65 +660,71 @@ func newOrganizationService_DeleteOrganizationCmd(getCfg func() *config.Config, 
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/DeleteOrganization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteOrganization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_DeleteOrganization(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doOrganizationService_DeleteOrganization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.DeleteOrganizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/DeleteOrganization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.DeleteOrganization...")
+	resp, err := svcClient.DeleteOrganization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_SetOrganizationMetadataCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -700,7 +736,6 @@ func newOrganizationService_SetOrganizationMetadataCmd(getCfg func() *config.Con
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.SetOrganizationMetadataRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -711,6 +746,10 @@ func newOrganizationService_SetOrganizationMetadataCmd(getCfg func() *config.Con
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -721,7 +760,7 @@ func newOrganizationService_SetOrganizationMetadataCmd(getCfg func() *config.Con
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -731,65 +770,71 @@ func newOrganizationService_SetOrganizationMetadataCmd(getCfg func() *config.Con
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/SetOrganizationMetadata")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.SetOrganizationMetadata(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"SET DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetSetDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_SetOrganizationMetadata(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doOrganizationService_SetOrganizationMetadata(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.SetOrganizationMetadataRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/SetOrganizationMetadata")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.SetOrganizationMetadata...")
+	resp, err := svcClient.SetOrganizationMetadata(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"SET DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetSetDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_ListOrganizationMetadataCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -801,7 +846,6 @@ func newOrganizationService_ListOrganizationMetadataCmd(getCfg func() *config.Co
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.ListOrganizationMetadataRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -812,6 +856,10 @@ func newOrganizationService_ListOrganizationMetadataCmd(getCfg func() *config.Co
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -822,7 +870,7 @@ func newOrganizationService_ListOrganizationMetadataCmd(getCfg func() *config.Co
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -832,69 +880,75 @@ func newOrganizationService_ListOrganizationMetadataCmd(getCfg func() *config.Co
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/ListOrganizationMetadata")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListOrganizationMetadata(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"KEY", "CREATION DATE", "CHANGE DATE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetMetadata() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetKey()),
-					func() string {
-						if t := item.GetCreationDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-					func() string {
-						if t := item.GetChangeDate(); t != nil {
-							return t.AsTime().Format("2006-01-02T15:04:05Z")
-						}
-						return ""
-					}(),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doOrganizationService_ListOrganizationMetadata(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doOrganizationService_ListOrganizationMetadata(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.ListOrganizationMetadataRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/ListOrganizationMetadata")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.ListOrganizationMetadata...")
+	resp, err := svcClient.ListOrganizationMetadata(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"KEY", "CREATION DATE", "CHANGE DATE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetMetadata() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetKey()),
+			func() string {
+				if t := item.GetCreationDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+			func() string {
+				if t := item.GetChangeDate(); t != nil {
+					return t.AsTime().Format("2006-01-02T15:04:05Z")
+				}
+				return ""
+			}(),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }
 
 func newOrganizationService_DeleteOrganizationMetadataCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -907,7 +961,6 @@ func newOrganizationService_DeleteOrganizationMetadataCmd(getCfg func() *config.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.DeleteOrganizationMetadataRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -918,6 +971,10 @@ func newOrganizationService_DeleteOrganizationMetadataCmd(getCfg func() *config.
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -928,7 +985,7 @@ func newOrganizationService_DeleteOrganizationMetadataCmd(getCfg func() *config.
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -936,70 +993,75 @@ func newOrganizationService_DeleteOrganizationMetadataCmd(getCfg func() *config.
 			}
 
 			if !useJSON {
-				// Repeated string fields not yet wired
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/DeleteOrganizationMetadata")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteOrganizationMetadata(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_DeleteOrganizationMetadata(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringSliceVar(&flag_DeleteOrganizationMetadata_Keys, "keys", nil, "Keys are the organization metadata entries to be deleted by their key.")
 
 	return cmd
+}
+
+func doOrganizationService_DeleteOrganizationMetadata(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.DeleteOrganizationMetadataRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/DeleteOrganizationMetadata")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.DeleteOrganizationMetadata...")
+	resp, err := svcClient.DeleteOrganizationMetadata(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_AddOrganizationDomainCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1013,7 +1075,6 @@ func newOrganizationService_AddOrganizationDomainCmd(getCfg func() *config.Confi
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.AddOrganizationDomainRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1024,6 +1085,10 @@ func newOrganizationService_AddOrganizationDomainCmd(getCfg func() *config.Confi
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1034,7 +1099,7 @@ func newOrganizationService_AddOrganizationDomainCmd(getCfg func() *config.Confi
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1050,67 +1115,73 @@ func newOrganizationService_AddOrganizationDomainCmd(getCfg func() *config.Confi
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/AddOrganizationDomain")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.AddOrganizationDomain(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CREATION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetCreationDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_AddOrganizationDomain(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_AddOrganizationDomain_Domain, "domain", "", "Domain is the full qualified domain name to be added to the organization.")
 
 	return cmd
+}
+
+func doOrganizationService_AddOrganizationDomain(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.AddOrganizationDomainRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/AddOrganizationDomain")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.AddOrganizationDomain...")
+	resp, err := svcClient.AddOrganizationDomain(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CREATION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetCreationDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_ListOrganizationDomainsCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1124,7 +1195,6 @@ func newOrganizationService_ListOrganizationDomainsCmd(getCfg func() *config.Con
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.ListOrganizationDomainsRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1135,6 +1205,10 @@ func newOrganizationService_ListOrganizationDomainsCmd(getCfg func() *config.Con
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1145,7 +1219,7 @@ func newOrganizationService_ListOrganizationDomainsCmd(getCfg func() *config.Con
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1162,57 +1236,7 @@ func newOrganizationService_ListOrganizationDomainsCmd(getCfg func() *config.Con
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/ListOrganizationDomains")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ListOrganizationDomains(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			header := []string{"ORGANIZATION ID", "DOMAIN", "IS VERIFIED", "IS PRIMARY", "VALIDATION TYPE"}
-			var rows [][]string
-			for _, item := range resp.Msg.GetDomains() {
-				rows = append(rows, []string{
-					fmt.Sprint(item.GetOrganizationId()),
-					fmt.Sprint(item.GetDomain()),
-					fmt.Sprint(item.GetIsVerified()),
-					fmt.Sprint(item.GetIsPrimary()),
-					fmt.Sprint(item.GetValidationType().String()),
-				})
-			}
-			output.Table(header, rows)
-			return nil
+			return doOrganizationService_ListOrganizationDomains(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1222,6 +1246,62 @@ func newOrganizationService_ListOrganizationDomainsCmd(getCfg func() *config.Con
 	})
 
 	return cmd
+}
+
+func doOrganizationService_ListOrganizationDomains(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.ListOrganizationDomainsRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/ListOrganizationDomains")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.ListOrganizationDomains...")
+	resp, err := svcClient.ListOrganizationDomains(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	header := []string{"ORGANIZATION ID", "DOMAIN", "IS VERIFIED", "IS PRIMARY", "VALIDATION TYPE"}
+	var rows [][]string
+	for _, item := range resp.Msg.GetDomains() {
+		rows = append(rows, []string{
+			fmt.Sprint(item.GetOrganizationId()),
+			fmt.Sprint(item.GetDomain()),
+			fmt.Sprint(item.GetIsVerified()),
+			fmt.Sprint(item.GetIsPrimary()),
+			fmt.Sprint(item.GetValidationType().String()),
+		})
+	}
+	output.Table(header, rows)
+	return nil
 }
 
 func newOrganizationService_DeleteOrganizationDomainCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1235,7 +1315,6 @@ func newOrganizationService_DeleteOrganizationDomainCmd(getCfg func() *config.Co
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.DeleteOrganizationDomainRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1246,6 +1325,10 @@ func newOrganizationService_DeleteOrganizationDomainCmd(getCfg func() *config.Co
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1256,7 +1339,7 @@ func newOrganizationService_DeleteOrganizationDomainCmd(getCfg func() *config.Co
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1272,67 +1355,73 @@ func newOrganizationService_DeleteOrganizationDomainCmd(getCfg func() *config.Co
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/DeleteOrganizationDomain")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeleteOrganizationDomain(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"DELETION DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetDeletionDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_DeleteOrganizationDomain(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_DeleteOrganizationDomain_Domain, "domain", "", "Domain is the full qualified domain name to be deleted from the organization.")
 
 	return cmd
+}
+
+func doOrganizationService_DeleteOrganizationDomain(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.DeleteOrganizationDomainRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/DeleteOrganizationDomain")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.DeleteOrganizationDomain...")
+	resp, err := svcClient.DeleteOrganizationDomain(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"DELETION DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetDeletionDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_GenerateOrganizationDomainValidationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1347,7 +1436,6 @@ func newOrganizationService_GenerateOrganizationDomainValidationCmd(getCfg func(
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.GenerateOrganizationDomainValidationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1358,6 +1446,10 @@ func newOrganizationService_GenerateOrganizationDomainValidationCmd(getCfg func(
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1368,7 +1460,7 @@ func newOrganizationService_GenerateOrganizationDomainValidationCmd(getCfg func(
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1391,57 +1483,7 @@ func newOrganizationService_GenerateOrganizationDomainValidationCmd(getCfg func(
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/GenerateOrganizationDomainValidation")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.GenerateOrganizationDomainValidation(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"TOKEN", "URL"}
-				rows := [][]string{
-					{
-						fmt.Sprint(resp.Msg.GetToken()),
-						fmt.Sprint(resp.Msg.GetUrl()),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_GenerateOrganizationDomainValidation(getCfg, getOutput, cmd, req)
 		},
 	}
 
@@ -1452,6 +1494,62 @@ func newOrganizationService_GenerateOrganizationDomainValidationCmd(getCfg func(
 	})
 
 	return cmd
+}
+
+func doOrganizationService_GenerateOrganizationDomainValidation(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.GenerateOrganizationDomainValidationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/GenerateOrganizationDomainValidation")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.GenerateOrganizationDomainValidation...")
+	resp, err := svcClient.GenerateOrganizationDomainValidation(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"TOKEN", "URL"}
+		rows := [][]string{
+			{
+				fmt.Sprint(resp.Msg.GetToken()),
+				fmt.Sprint(resp.Msg.GetUrl()),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_VerifyOrganizationDomainCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1465,7 +1563,6 @@ func newOrganizationService_VerifyOrganizationDomainCmd(getCfg func() *config.Co
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.VerifyOrganizationDomainRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1476,6 +1573,10 @@ func newOrganizationService_VerifyOrganizationDomainCmd(getCfg func() *config.Co
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1486,7 +1587,7 @@ func newOrganizationService_VerifyOrganizationDomainCmd(getCfg func() *config.Co
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1499,67 +1600,73 @@ func newOrganizationService_VerifyOrganizationDomainCmd(getCfg func() *config.Co
 				}
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/VerifyOrganizationDomain")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.VerifyOrganizationDomain(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_VerifyOrganizationDomain(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	cmd.Flags().StringVar(&flag_VerifyOrganizationDomain_Domain, "domain", "", "Domain is the full qualified domain name to be verified.")
 
 	return cmd
+}
+
+func doOrganizationService_VerifyOrganizationDomain(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.VerifyOrganizationDomainRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/VerifyOrganizationDomain")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.VerifyOrganizationDomain...")
+	resp, err := svcClient.VerifyOrganizationDomain(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_DeactivateOrganizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1571,7 +1678,6 @@ func newOrganizationService_DeactivateOrganizationCmd(getCfg func() *config.Conf
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.DeactivateOrganizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1582,6 +1688,10 @@ func newOrganizationService_DeactivateOrganizationCmd(getCfg func() *config.Conf
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1592,7 +1702,7 @@ func newOrganizationService_DeactivateOrganizationCmd(getCfg func() *config.Conf
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1602,65 +1712,71 @@ func newOrganizationService_DeactivateOrganizationCmd(getCfg func() *config.Conf
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/DeactivateOrganization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.DeactivateOrganization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_DeactivateOrganization(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doOrganizationService_DeactivateOrganization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.DeactivateOrganizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/DeactivateOrganization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.DeactivateOrganization...")
+	resp, err := svcClient.DeactivateOrganization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
 
 func newOrganizationService_ActivateOrganizationCmd(getCfg func() *config.Config, getOutput func() string) *cobra.Command {
@@ -1672,7 +1788,6 @@ func newOrganizationService_ActivateOrganizationCmd(getCfg func() *config.Config
 		RunE: func(cmd *cobra.Command, args []string) error {
 			req := &orgpb.ActivateOrganizationRequest{}
 
-			// Check for JSON input via --from-json or --request-json flags
 			useJSON, _ := cmd.Flags().GetBool("from-json")
 			requestJSON, _ := cmd.Flags().GetString("request-json")
 			if requestJSON != "" {
@@ -1683,6 +1798,10 @@ func newOrganizationService_ActivateOrganizationCmd(getCfg func() *config.Config
 				if requestJSON != "" {
 					data = []byte(requestJSON)
 				} else {
+					stat, _ := os.Stdin.Stat()
+					if (stat.Mode() & os.ModeCharDevice) != 0 {
+						return fmt.Errorf("--from-json specified but no data piped to stdin")
+					}
 					var err error
 					data, err = io.ReadAll(os.Stdin)
 					if err != nil {
@@ -1693,7 +1812,7 @@ func newOrganizationService_ActivateOrganizationCmd(getCfg func() *config.Config
 					return fmt.Errorf("parsing JSON input: %w", err)
 				}
 			}
-			// Positional ID argument (overrides JSON body if both provided)
+
 			if len(args) > 0 {
 				req.OrganizationId = args[0]
 			} else if req.OrganizationId == "" {
@@ -1703,63 +1822,69 @@ func newOrganizationService_ActivateOrganizationCmd(getCfg func() *config.Config
 			if !useJSON {
 			}
 
-			// Dry-run: print request and exit without calling the API
-			dryRun, _ := cmd.Flags().GetBool("dry-run")
-			if dryRun {
-				reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
-				if err != nil {
-					return fmt.Errorf("marshalling request: %w", err)
-				}
-				envelope := map[string]json.RawMessage{
-					"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/ActivateOrganization")),
-					"request": json.RawMessage(reqJSON),
-				}
-				out, _ := json.MarshalIndent(envelope, "", "  ")
-				fmt.Println(string(out))
-				return nil
-			}
-
-			cfg := getCfg()
-			actx, _, err := config.ActiveCtx(cfg)
-			if err != nil {
-				return err
-			}
-			tokenSource, err := auth.TokenSource(cmd.Context(), actx)
-			if err != nil {
-				return err
-			}
-			httpClient := client.New(tokenSource)
-			baseURL := client.InstanceURL(actx.Instance)
-			svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
-
-			resp, err := svcClient.ActivateOrganization(cmd.Context(), connect.NewRequest(req))
-			if err != nil {
-				return FormatConnectError(err)
-			}
-
-			if getOutput() == "json" {
-				return output.JSON(resp.Msg)
-			}
-
-			if getOutput() == "table" {
-				header := []string{"CHANGE DATE"}
-				rows := [][]string{
-					{
-						func() string {
-							if t := resp.Msg.GetChangeDate(); t != nil {
-								return t.AsTime().Format("2006-01-02T15:04:05Z")
-							}
-							return ""
-						}(),
-					},
-				}
-				output.Table(header, rows)
-			} else {
-				output.Describe(resp.Msg)
-			}
-			return nil
+			return doOrganizationService_ActivateOrganization(getCfg, getOutput, cmd, req)
 		},
 	}
 
 	return cmd
+}
+
+func doOrganizationService_ActivateOrganization(getCfg func() *config.Config, getOutput func() string, cmd *cobra.Command, req *orgpb.ActivateOrganizationRequest) error {
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if dryRun {
+		reqJSON, err := protojson.MarshalOptions{Indent: "  "}.Marshal(req)
+		if err != nil {
+			return fmt.Errorf("marshalling request: %w", err)
+		}
+		envelope := map[string]json.RawMessage{
+			"method":  json.RawMessage(fmt.Sprintf("%q", "zitadel.org.v2.OrganizationService/ActivateOrganization")),
+			"request": json.RawMessage(reqJSON),
+		}
+		out, _ := json.MarshalIndent(envelope, "", "  ")
+		fmt.Println(string(out))
+		return nil
+	}
+
+	cfg := getCfg()
+	actx, _, err := config.ActiveCtx(cfg)
+	if err != nil {
+		return err
+	}
+	tokenSource, err := auth.TokenSource(cmd.Context(), actx)
+	if err != nil {
+		return err
+	}
+	httpClient := client.New(tokenSource)
+	baseURL := client.InstanceURL(actx.Instance)
+	svcClient := orgconnect.NewOrganizationServiceClient(httpClient, baseURL)
+
+	output.StartSpinner("Calling OrganizationService.ActivateOrganization...")
+	resp, err := svcClient.ActivateOrganization(cmd.Context(), connect.NewRequest(req))
+	output.StopSpinner()
+
+	if err != nil {
+		return FormatConnectError(err)
+	}
+
+	if getOutput() == "json" {
+		return output.JSON(resp.Msg)
+	}
+
+	if getOutput() == "table" {
+		header := []string{"CHANGE DATE"}
+		rows := [][]string{
+			{
+				func() string {
+					if t := resp.Msg.GetChangeDate(); t != nil {
+						return t.AsTime().Format("2006-01-02T15:04:05Z")
+					}
+					return ""
+				}(),
+			},
+		}
+		output.Table(header, rows)
+	} else {
+		output.Describe(resp.Msg)
+	}
+	return nil
 }
