@@ -17,7 +17,6 @@ builds:
     goos:
       - linux
       - darwin
-      - windows
     goarch:
       - amd64
       - arm64
@@ -36,6 +35,7 @@ archives:
       - tar.gz
     files:
       - README.md
+      - LICENSING.md
       - LICENSE
 
 checksum:
@@ -70,6 +70,8 @@ dockers_v2:
       - linux/arm64
     build_args:
       BINARY: zitadel
+    extra_files:
+      - apps/api/entrypoint.sh
 
   # Login container — copies pre-built Next.js standalone output
   - id: login
@@ -97,31 +99,32 @@ nfpms:
     homepage: https://zitadel.com
     maintainer: ZITADEL <hi@zitadel.com>
     description: "ZITADEL Identity Management System"
-    license: Apache-2.0
+    license: AGPL-3.0-only
     formats:
       - deb
       - rpm
       - apk
     dependencies:
       - postgresql (>= 14)
+      - nodejs (>= 22)
+    recommends:
+      - caddy | nginx | traefik
     contents:
+      # Config
       - src: cmd/defaults.yaml
         dst: /etc/zitadel/defaults.yaml
         type: config
-
-  - id: zitadel-cli
-    ids:
-      - zitadel-cli
-    package_name: zitadel-cli
-    vendor: ZITADEL
-    homepage: https://zitadel.com
-    maintainer: ZITADEL <hi@zitadel.com>
-    description: "ZITADEL CLI"
-    license: Apache-2.0
-    formats:
-      - deb
-      - rpm
-      - apk
+      # Login standalone app
+      - src: apps/login/.next/standalone/
+        dst: /opt/zitadel/login/
+        type: tree
+      # Systemd services
+      - src: deploy/systemd/zitadel.service
+        dst: /etc/systemd/system/zitadel.service
+      - src: deploy/systemd/zitadel-login.service
+        dst: /etc/systemd/system/zitadel-login.service
+    scripts:
+      postinstall: deploy/scripts/postinstall.sh
 
 release:
   github:
@@ -142,18 +145,4 @@ homebrew_casks:
       email: bot@zitadel.com
     homepage: https://zitadel.com
     description: "ZITADEL Identity Management System"
-    license: Apache-2.0
-
-  - name: zitadel-cli
-    ids:
-      - zitadel-cli
-    repository:
-      owner: zitadel
-      name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
-    commit_author:
-      name: zitadel-bot
-      email: bot@zitadel.com
-    homepage: https://zitadel.com
-    description: "ZITADEL CLI"
-    license: Apache-2.0
+    license: AGPL-3.0-only
