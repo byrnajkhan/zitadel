@@ -5,6 +5,7 @@ project_name: zitadel
 before:
   hooks:
     - pnpm install --frozen-lockfile
+    - pnpm nx run @zitadel/api:generate
     - pnpm nx run-many -t build -p @zitadel/console @zitadel/login
     - make embed-console
 

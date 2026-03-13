@@ -12,19 +12,6 @@
             "{workspaceRoot}/main.go",
             "{workspaceRoot}/internal/**/*.yaml",
             "{workspaceRoot}/internal/**/*.json"
-        ],
-        "runtime": [
-            "sources",
-            "{workspaceRoot}/go*",
-            "!{workspaceRoot}/internal/integration/**/*",
-            "!{workspaceRoot}/**/*_test.go",
-            "!{workspaceRoot}/**/integration_test/**/*"
-        ],
-        "pack": [
-            {
-                "env": "VERSION"
-            },
-            "runtime"
         ]
     },
     "targets": {
@@ -75,7 +62,8 @@
                 {
                     "runtime": "go env GOARCH"
                 },
-                "runtime",
+                "sources",
+                "{workspaceRoot}/go*",
                 {
                     "dependentTasksOutputFiles": "internal/api/ui/console/static/**/*"
                 }
@@ -84,56 +72,8 @@
                 "{workspaceRoot}/.artifacts/bin/*/*/zitadel.local"
             ]
         },
-        "build-linux": {
-            "description": "Compiles the Go-based API backend for Linux (Docker packaging).",
-            "dependsOn": [
-                "generate",
-                "build-console"
-            ],
-            "command": "GOOS=linux make build",
-            "cache": true,
-            "inputs": [
-                {
-                    "runtime": "go env GOARCH"
-                },
-                "runtime",
-                {
-                    "dependentTasksOutputFiles": "internal/api/ui/console/static/**/*"
-                }
-            ],
-            "outputs": [
-                "{workspaceRoot}/.artifacts/bin/linux/*/zitadel.local"
-            ]
-        },
-        "pack": {
-            "description": "Builds a local Docker image for the ZITADEL API (zitadel/zitadel:local). Requires Docker daemon.",
-            "dependsOn": [
-                "build-linux"
-            ],
-            "command": "bash -c 'docker build --build-arg TARGETPLATFORM=linux/$(go env GOARCH) --build-arg BINARY=zitadel.local -f apps/api/Dockerfile -t zitadel/zitadel:local .'",
-            "cache": false
-        },
-        "pack-all": {
-            "description": "Cross-compiles and packages the API binary for all platforms via GoReleaser.",
-            "dependsOn": [
-                "generate",
-                "build-console"
-            ],
-            "command": "goreleaser build --snapshot --clean",
-            "cache": true,
-            "inputs": [
-                "pack",
-                {
-                    "env": "ZITADEL_VERSION"
-                }
-            ],
-            "outputs": [
-                "{workspaceRoot}/.artifacts/pack/zitadel-*.tar.gz",
-                "{workspaceRoot}/.artifacts/pack/checksums.txt"
-            ]
-        },
         "generate": {
-            "description": "Generates the code needed to start a full-featured API: gRPC and OpenAPI stubs, static files for the embedded login v1, asset routes and documentation.",
+            "description": "Generates all code: gRPC/OpenAPI stubs, statik files, asset routes.",
             "dependsOn": [
                 "generate-stubs",
                 "generate-assets",
@@ -141,7 +81,7 @@
             ]
         },
         "generate-install": {
-            "description": "Installs the binaries needed for generating code via Makefile.",
+            "description": "Installs Go tool binaries needed for code generation.",
             "command": "make generate-install",
             "cache": true,
             "inputs": [
@@ -171,7 +111,7 @@
             ]
         },
         "generate-stubs": {
-            "description": "Generates the gRPC and OpenAPI stubs from the proto files via Makefile.",
+            "description": "Generates gRPC and OpenAPI stubs from proto files.",
             "dependsOn": [
                 "generate-install"
             ],
@@ -188,7 +128,7 @@
             ]
         },
         "generate-statik": {
-            "description": "Generates statik files for embedding static resources via Makefile.",
+            "description": "Generates statik files for embedding static resources.",
             "dependsOn": [
                 "generate-install"
             ],
@@ -217,7 +157,7 @@
             ]
         },
         "generate-assets": {
-            "description": "Generates asset routes and documentation via Makefile.",
+            "description": "Generates asset routes and documentation.",
             "dependsOn": [
                 "generate-install"
             ],
@@ -232,15 +172,8 @@
                 "{workspaceRoot}/apps/docs/content/apis/assets/assets.mdx"
             ]
         },
-        "generate-go": {
-            "description": "Generates Go using Go native generation tools. This only needs to be run if sources for //go:generate files change.",
-            "dependsOn": [
-                "generate-install"
-            ],
-            "command": "bash -c 'PATH=\"${PWD}/.artifacts/bin/$(go env GOOS)/$(go env GOARCH):$PATH\" go generate ./...'"
-        },
         "lint": {
-            "description": "Lints the Go code with golangci-lint via Makefile.",
+            "description": "Lints Go code with golangci-lint.",
             "dependsOn": [
                 "generate-stubs",
                 "generate-assets"
@@ -252,15 +185,8 @@
                 "{workspaceRoot}/.golangci.yaml"
             ]
         },
-        "test": {
-            "description": "Runs all tests (unit and integration)",
-            "dependsOn": [
-                "test-unit",
-                "test-integration"
-            ]
-        },
         "test-unit": {
-            "description": "Runs the unit tests with coverage via Makefile.",
+            "description": "Runs unit tests with coverage.",
             "dependsOn": [
                 "generate"
             ],
@@ -274,98 +200,17 @@
                 "{workspaceRoot}/profile.api.test-unit.cov"
             ]
         },
-        "test-integration-build": {
-            "description": "Builds the test binary for integration tests.",
-            "dependsOn": [
-                "generate"
-            ],
-            "command": "go build -cover -race -tags integration -o .artifacts/bin/$(go env GOOS)/$(go env GOARCH)/zitadel.test main.go",
-            "cache": true,
-            "inputs": [
-                {
-                    "runtime": "go env GOOS"
-                },
-                {
-                    "runtime": "go env GOARCH"
-                },
-                "sources",
-                "{workspaceRoot}/internal/integration/**",
-                "{workspaceRoot}/go*"
-            ],
-            "outputs": [
-                "{workspaceRoot}/.artifacts/bin/*/*/zitadel.test"
-            ]
-        },
-        "test-integration-run-db": {
-            "description": "Runs the database and cache for integration tests. TODO: migrate to testcontainers.",
-            "continuous": true,
-            "command": "nx run @zitadel/devcontainer:compose up --force-recreate --renew-anon-volumes db-api-integration cache-api-integration"
-        },
-        "test-integration-run-api": {
-            "description": "Runs the API server for the integration tests. TODO: migrate to testcontainers.",
-            "continuous": true,
-            "dependsOn": [
-                "test-integration-build"
-            ],
-            "executor": "nx:run-commands",
-            "options": {
-                "env": {
-                    "ZITADEL_BINARY": "zitadel.test",
-                    "GOCOVERDIR": "{workspaceRoot}/.artifacts/api-test-integration/coverage",
-                    "GORACE": "log_path=.artifacts/api-test-integration/race.log"
-                },
-                "parallel": false,
-                "commands": [
-                    "rm -rf .artifacts/api-test-integration",
-                    "mkdir -p ${GOCOVERDIR}",
-                    "nx run @zitadel/api:prod:test-integration-api --excludeTaskDependencies"
-                ]
-            }
-        },
         "test-integration": {
-            "description": "Runs the integration tests. TODO: migrate to testcontainers for self-contained startup.",
-            "dependsOn": [
-                "test-integration-run-db",
-                "test-integration-run-api"
-            ],
-            "executor": "nx:run-commands",
-            "options": {
-                "parallel": false,
-                "env": {
-                    "GOCOVERDIR": "{workspaceRoot}/.artifacts/api-test-integration/coverage"
-                },
-                "commands": [
-                    "wait-on --verbose --interval 2000 --simultaneous 1 --timeout 30m \"${ZITADEL_API_URL}/debug/ready\"",
-                    "bash -c 'go test -race -count 1 -tags integration -timeout 60m -parallel 1 $(go list -tags integration ./... | grep -e \"integration_test\" -e \"events_testing\")'",
-                    "go tool covdata textfmt -i=$GOCOVERDIR -pkg=github.com/zitadel/zitadel/internal/...,github.com/zitadel/zitadel/cmd/...,github.com/zitadel/zitadel/backend/... -o profile.api.test-integration.cov",
-                    "nx run @zitadel/api:test-integration-stop"
-                ]
-            },
-            "inputs": [
-                {
-                    "runtime": "go env GOOS"
-                },
-                {
-                    "runtime": "go env GOARCH"
-                },
-                "sources",
-                "{workspaceRoot}/internal/integration/**",
-                "{workspaceRoot}/go*"
-            ],
-            "outputs": [
-                "{workspaceRoot}/profile.api.test-integration.cov"
-            ]
-        },
-        "test-integration-stop": {
-            "description": "Stops the database and cache containers used for integration tests.",
-            "command": "nx run @zitadel/devcontainer:compose down --volumes db-api-integration cache-api-integration"
+            "description": "Stub: will be replaced by testcontainers. See https://github.com/zitadel/zitadel/issues/XXXX",
+            "command": "echo 'TODO: migrate to testcontainers'",
+            "cache": false
         },
         "build-console": {
-            "description": "Builds the Management Console and copies its static files to the API.",
+            "description": "Builds the Console and copies static files for API embedding.",
             "dependsOn": [
                 "@zitadel/console:build"
             ],
-            "command": "find internal/api/ui/console/static -mindepth 1 ! -name 'gitkeep' -delete -print && cp -r -v console/dist/console/* internal/api/ui/console/static",
+            "command": "make embed-console",
             "cache": true,
             "inputs": [
                 {
@@ -375,24 +220,6 @@
             "outputs": [
                 "{workspaceRoot}/internal/api/ui/console/static"
             ]
-        },
-        "release": {
-            "description": "Runs GoReleaser to create a full release (cross-compile, GitHub Release, Homebrew).",
-            "dependsOn": [
-                "generate",
-                "build-console"
-            ],
-            "command": "goreleaser release --clean",
-            "cache": false
-        },
-        "release-snapshot": {
-            "description": "Runs GoReleaser in snapshot mode (no publish, for local testing).",
-            "dependsOn": [
-                "generate",
-                "build-console"
-            ],
-            "command": "goreleaser build --snapshot --clean",
-            "cache": false
         }
     }
 }

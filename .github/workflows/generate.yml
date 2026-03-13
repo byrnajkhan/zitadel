@@ -80,9 +80,10 @@ jobs:
         if: matrix.coverage_file
         uses: codecov/codecov-action@v5
         with:
-          file: ${{ matrix.coverage_file }}
+          files: ${{ matrix.coverage_file }}
           flags: ${{ matrix.target }}
           token: ${{ secrets.CODECOV_TOKEN }}
+          disable_search: true
 
   release-snapshot:
     needs: ci

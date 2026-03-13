@@ -10,6 +10,9 @@
   "namedInputs": {
     "default": [
       "{projectRoot}/**/*"
+    ],
+    "sharedGlobals": [
+      "{workspaceRoot}/go.work"
     ]
   },
   "targetDefaults": {
@@ -67,5 +70,8 @@
       ],
       "cache": true
     }
-  }
+  },
+  "plugins": [
+    "@nx-go/nx-go"
+  ]
 }
