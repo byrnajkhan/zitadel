@@ -1,0 +1,129 @@
+version: 2
+
+project_name: zitadel
+
+before:
+  hooks:
+    # Ensure proto stubs and generated code are up to date
+    - make generate-stubs generate-assets
+
+builds:
+  - id: zitadel
+    main: .
+    binary: zitadel
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X github.com/zitadel/zitadel/cmd/build.version={{.Version}}
+      - -X github.com/zitadel/zitadel/cmd/build.commit={{.ShortCommit}}
+      - -X github.com/zitadel/zitadel/cmd/build.date={{.Date}}
+
+  - id: zitadel-cli
+    main: ./backend/main.go
+    binary: zitadel-cli
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ldflags:
+      - -s -w
+      - -X github.com/zitadel/zitadel/cmd/build.version={{.Version}}
+      - -X github.com/zitadel/zitadel/cmd/build.commit={{.ShortCommit}}
+      - -X github.com/zitadel/zitadel/cmd/build.date={{.Date}}
+
+archives:
+  - id: zitadel
+    builds:
+      - zitadel
+    name_template: "zitadel-{{ .Os }}-{{ .Arch }}"
+    format: tar.gz
+    files:
+      - README.md
+      - LICENSE
+
+  - id: zitadel-cli
+    builds:
+      - zitadel-cli
+    name_template: "zitadel-cli-{{ .Os }}-{{ .Arch }}"
+    format: tar.gz
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+      - "^ci:"
+      - "^test:"
+
+release:
+  github:
+    owner: zitadel
+    name: zitadel
+  draft: true
+  extra_files:
+    # Login archive is built separately by NX/pnpm
+    - glob: .artifacts/pack/zitadel-login.tar.gz
+
+brews:
+  - name: zitadel
+    ids:
+      - zitadel
+    repository:
+      owner: zitadel
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    commit_author:
+      name: zitadel-bot
+      email: bot@zitadel.com
+    homepage: https://zitadel.com
+    description: "ZITADEL Identity Management System"
+    license: Apache-2.0
+
+  - name: zitadel-cli
+    ids:
+      - zitadel-cli
+    repository:
+      owner: zitadel
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    commit_author:
+      name: zitadel-bot
+      email: bot@zitadel.com
+    homepage: https://zitadel.com
+    description: "ZITADEL CLI"
+    license: Apache-2.0
+
+# Placeholder for future native packages (apt/rpm)
+# nfpms:
+#   - id: zitadel
+#     package_name: zitadel
+#     vendor: ZITADEL
+#     homepage: https://zitadel.com
+#     license: Apache-2.0
+#     formats: [deb, rpm, apk]
+#     dependencies:
+#       - postgresql (>= 14)
+#     contents:
+#       - src: ./zitadel
+#         dst: /usr/bin/zitadel
