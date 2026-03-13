@@ -17,9 +17,12 @@ jobs:
             target: lint
             go: true
           - project: "@zitadel/api"
-            target: test
+            target: test-unit
             go: true
             coverage_file: profile.api.test-unit.cov
+          - project: "@zitadel/api"
+            target: test-integration
+            go: true
           - project: "@zitadel/api"
             target: build
             go: true
@@ -27,9 +30,16 @@ jobs:
             target: lint
             go: false
           - project: "@zitadel/login"
-            target: test
+            target: test-unit
+            go: false
+            coverage_file: apps/login/coverage/lcov.info
+          - project: "@zitadel/login"
+            target: test-integration
             go: false
             cypress: true
+          - project: "@zitadel/login"
+            target: test-dockerized
+            go: false
           - project: "@zitadel/login"
             target: build
             go: false
@@ -87,7 +97,7 @@ jobs:
 
       - name: Install Playwright browsers
         if: matrix.playwright
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm --filter @zitadel/compose exec playwright install --with-deps chromium
 
       - name: Run ${{ matrix.target }}
         run: pnpm nx run ${{ matrix.project }}:${{ matrix.target }}
