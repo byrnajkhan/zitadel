@@ -3,17 +3,18 @@
     "name": "@zitadel/login-api-mock",
     "targets": {
         "build": {
-            "description": "Builds the API mock server",
-            "command": "nx run @zitadel/devcontainer:compose build login-api-mock"
+            "description": "Builds the API mock server Docker image",
+            "command": "docker build -t zitadel/login-api-mock:local -f apps/login/integration/api-mock/Dockerfile --build-context zitadel-protos=proto apps/login/integration/api-mock"
         },
         "serve": {
             "description": "Starts the API mock server",
             "continuous": true,
-            "command": "nx run @zitadel/devcontainer:compose up --force-recreate --renew-anon-volumes login-api-mock"
+            "dependsOn": ["build"],
+            "command": "docker rm -f zitadel-login-api-mock 2>/dev/null; docker run --rm --name zitadel-login-api-mock -p 22220:22220 -p 22222:22222 zitadel/login-api-mock:local"
         },
         "down": {
             "description": "Stops the API mock server",
-            "command": "nx run @zitadel/devcontainer:compose down login-api-mock"
+            "command": "docker rm -f zitadel-login-api-mock || true"
         }
     }
 }

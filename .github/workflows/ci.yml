@@ -17,7 +17,7 @@ jobs:
             target: lint
             go: true
           - project: "@zitadel/api"
-            target: test-unit
+            target: test
             go: true
             coverage_file: profile.api.test-unit.cov
           - project: "@zitadel/api"
@@ -27,9 +27,9 @@ jobs:
             target: lint
             go: false
           - project: "@zitadel/login"
-            target: test-unit
+            target: test
             go: false
-            coverage_file: apps/login/coverage/lcov.info
+            cypress: true
           - project: "@zitadel/login"
             target: build
             go: false
@@ -39,6 +39,14 @@ jobs:
           - project: "@zitadel/console"
             target: build
             go: false
+          - project: "@zitadel/functional-ui"
+            target: test
+            go: true
+            cypress: true
+          - project: "@zitadel/compose"
+            target: test
+            go: true
+            playwright: true
 
     name: "${{ matrix.project }} · ${{ matrix.target }}"
     steps:
@@ -72,6 +80,14 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Install Cypress system dependencies
+        if: matrix.cypress
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgtk2.0-0 libgtk-3-0 libgbm-dev libnotify-dev libnss3 libxss1 libasound2t64
+
+      - name: Install Playwright browsers
+        if: matrix.playwright
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Run ${{ matrix.target }}
         run: pnpm nx run ${{ matrix.project }}:${{ matrix.target }}

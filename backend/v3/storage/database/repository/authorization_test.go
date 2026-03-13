@@ -638,7 +638,6 @@ func TestListAuthorization(t *testing.T) {
 				database.WithOrderByAscending(authorizationRepo.IDColumn()),
 			},
 			want: []*domain.Authorization{
-				authorizationProjectGrantWithoutRoles,
 				authorizationWithRolesUser1Project1,
 				authorizationWithoutRolesUser1Project1,
 				authorizationWithRolesUser1Project2,
@@ -648,6 +647,7 @@ func TestListAuthorization(t *testing.T) {
 				authorizationWithRolesUser2Project2,
 				authorizationWithoutRolesUser2Project2,
 				authorizationProjectGrantWithRoles,
+				authorizationProjectGrantWithoutRoles,
 			},
 		},
 		{
@@ -681,11 +681,11 @@ func TestListAuthorization(t *testing.T) {
 				database.WithOrderByAscending(authorizationRepo.IDColumn()),
 			},
 			want: []*domain.Authorization{
-				authorizationProjectGrantWithoutRoles,
 				authorizationWithRolesUser2Project1,
 				authorizationWithoutRolesUser2Project1,
 				authorizationWithRolesUser2Project2,
 				authorizationWithoutRolesUser2Project2,
+				authorizationProjectGrantWithoutRoles,
 			},
 		},
 		{
@@ -718,9 +718,9 @@ func TestListAuthorization(t *testing.T) {
 				database.WithOrderByDescending(authorizationRepo.IDColumn()),
 			},
 			want: []*domain.Authorization{
+				authorizationProjectGrantWithoutRoles,
 				authorizationWithoutRolesUser2Project1,
 				authorizationWithRolesUser2Project1,
-				authorizationProjectGrantWithoutRoles,
 			},
 		},
 		{
@@ -736,8 +736,8 @@ func TestListAuthorization(t *testing.T) {
 				database.WithOrderByDescending(authorizationRepo.IDColumn()),
 			},
 			want: []*domain.Authorization{
+				authorizationProjectGrantWithoutRoles,
 				authorizationProjectGrantWithRoles,
-				authorizationWithoutRolesUser2Project1,
 			},
 		},
 		{
@@ -815,8 +815,8 @@ func TestListAuthorization(t *testing.T) {
 				database.WithOrderByDescending(authorizationRepo.IDColumn()),
 			},
 			want: []*domain.Authorization{
-				authorizationProjectGrantWithRoles,
 				authorizationProjectGrantWithoutRoles,
+				authorizationProjectGrantWithRoles,
 			},
 		},
 		{

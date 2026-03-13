@@ -186,6 +186,13 @@
                 "{workspaceRoot}/.golangci.yaml"
             ]
         },
+        "test": {
+            "description": "Runs all tests (unit and integration).",
+            "dependsOn": [
+                "test-unit",
+                "test-integration"
+            ]
+        },
         "test-unit": {
             "description": "Runs unit tests with coverage.",
             "dependsOn": [
@@ -202,8 +209,11 @@
             ]
         },
         "test-integration": {
-            "description": "Stub: will be replaced by testcontainers. See https://github.com/zitadel/zitadel/issues/XXXX",
-            "command": "echo 'TODO: migrate to testcontainers'",
+            "description": "Runs API integration tests via testcontainers orchestrator. Starts Postgres, Redis, and ZITADEL in-process.",
+            "dependsOn": [
+                "generate"
+            ],
+            "command": "go test -v -run TestIntegration -tags integration -timeout 75m -count 1 ./tests/integration/",
             "cache": false
         },
         "build-console": {
