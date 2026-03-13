@@ -18,13 +18,16 @@ jobs:
       matrix:
         include:
           - project: "@zitadel/api"
+            label: api
             go: true
           - project: "@zitadel/login"
+            label: login
             go: false
           - project: "@zitadel/console"
+            label: console
             go: false
 
-    name: "lint · ${{ matrix.project }}"
+    name: "${{ matrix.label }} · lint"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -70,25 +73,30 @@ jobs:
       matrix:
         include:
           - project: "@zitadel/api"
+            label: api
             target: test-unit
             go: true
             coverage_file: profile.api.test-unit.cov
           - project: "@zitadel/api"
+            label: api
             target: test-unit-race
             go: true
           - project: "@zitadel/login"
+            label: login
             target: test-unit
             go: false
             coverage_file: apps/login/coverage/lcov.info
           - project: "@zitadel/login"
+            label: login
             target: test-integration
             go: false
             cypress: true
           - project: "@zitadel/login"
+            label: login
             target: test-dockerized
             go: false
 
-    name: "test · ${{ matrix.project }} · ${{ matrix.target }}"
+    name: "${{ matrix.label }} · ${{ matrix.target }}"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -200,13 +208,16 @@ jobs:
       matrix:
         include:
           - project: "@zitadel/api"
+            label: api
             go: true
           - project: "@zitadel/login"
+            label: login
             go: false
           - project: "@zitadel/console"
+            label: console
             go: false
 
-    name: "build · ${{ matrix.project }}"
+    name: "${{ matrix.label }} · build"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -246,15 +257,17 @@ jobs:
       matrix:
         include:
           - project: "@zitadel/functional-ui"
+            label: functional-ui
             target: test
             go: true
             cypress: true
           - project: "@zitadel/compose"
+            label: compose
             target: test
             go: true
             playwright: true
 
-    name: "e2e · ${{ matrix.project }}"
+    name: "${{ matrix.label }} · e2e"
     steps:
       - uses: actions/checkout@v6
         with:

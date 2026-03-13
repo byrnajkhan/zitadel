@@ -102,7 +102,7 @@ build-cli:
 lint-install:
 	@echo "==> Installing golangci-lint..."
 	curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | \
-		sh -s -- -b $(TOOL_DIR) v2.5.0
+		sh -s -- -b $(TOOL_DIR) v2.11.3
 
 .PHONY: lint
 lint: lint-install
@@ -113,17 +113,20 @@ lint: lint-install
 
 .PHONY: test-unit
 test-unit:
-	@echo "==> Running unit tests..."
-	go test -race -coverprofile=profile.api.test-unit.cov \
+	@echo "==> Running unit tests with coverage (no race)..."
+	go test -coverprofile=profile.api.test-unit.cov \
 		-coverpkg=./internal/...,./backend/... \
 		./...
+
+.PHONY: test-unit-race
+test-unit-race:
+	@echo "==> Running unit tests with race detector (no coverage)..."
+	go test -race ./...
 
 .PHONY: test-integration
 test-integration:
 	@echo "==> Running integration tests (testcontainers)..."
-	@echo "    Set INTEGRATION_TESTCONTAINERS=true to use testcontainers for database."
-	go test -race -count 1 -tags integration -timeout 60m -parallel 1 \
-		$$(go list -tags integration ./... | grep -e "integration_test" -e "events_testing")
+	go test -count 1 -tags integration -timeout 60m -v ./tests/integration/...
 
 # ─── Clean ───────────────────────────────────────────────────────────────────
 
@@ -143,8 +146,9 @@ help:
 	@echo "  make build             Build the API binary for the current platform"
 	@echo "  make build-cli         Build the CLI binary for the current platform"
 	@echo "  make lint              Lint Go code with golangci-lint"
-	@echo "  make test-unit         Run unit tests with coverage"
-	@echo "  make test-integration  Run integration tests"
+	@echo "  make test-unit         Run unit tests with coverage (no race)"
+	@echo "  make test-unit-race    Run unit tests with race detector (no coverage)"
+	@echo "  make test-integration  Run integration tests (testcontainers)"
 	@echo "  make clean             Remove build artifacts"
 	@echo ""
 	@echo "Release (run inside devcontainer):"
