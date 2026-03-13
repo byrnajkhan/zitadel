@@ -19,14 +19,23 @@ jobs:
           - project: "@zitadel/api"
             target: test-unit
             go: true
+          - project: "@zitadel/api"
+            target: build
+            go: true
           - project: "@zitadel/login"
             target: lint
             go: false
           - project: "@zitadel/login"
             target: test-unit
             go: false
+          - project: "@zitadel/login"
+            target: build
+            go: false
           - project: "@zitadel/console"
             target: lint
+            go: false
+          - project: "@zitadel/console"
+            target: build
             go: false
 
     name: "${{ matrix.project }} · ${{ matrix.target }}"
