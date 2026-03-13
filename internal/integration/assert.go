@@ -204,4 +204,3 @@ func AssertMetadataEquals(t assert.TestingT, expected []*metadata.Metadata, actu
 		assert.Equal(t, sortedExpected[i].GetValue(), sortedActual[i].GetValue())
 	}
 }
-
