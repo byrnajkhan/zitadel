@@ -81,8 +81,6 @@
     "lint": {
       "description": "Runs all linters",
       "dependsOn": [
-        "^build",
-        "^generate",
         "lint-check-*"
       ]
     },
@@ -94,8 +92,12 @@
       ]
     },
     "lint-check-next": {
-      "description": "Runs Next.js specific lint checks",
+      "description": "Runs Next.js specific lint checks (ESLint). Depends on ^build and ^generate so that @zitadel/proto and @zitadel/client packages are available for module resolution.",
       "cache": true,
+      "dependsOn": [
+        "^build",
+        "^generate"
+      ],
       "inputs": [
         "default"
       ]
