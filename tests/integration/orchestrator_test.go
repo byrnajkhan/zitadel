@@ -67,24 +67,19 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("failed to merge integration config: %v", err)
 	}
 
-	// Override database connection to point to testcontainer
-	viper.Set("Database.Postgres.Host", pg.Host)
-	viper.Set("Database.Postgres.Port", pg.Port)
-	viper.Set("Database.Postgres.User.Username", "zitadel")
-	viper.Set("Database.Postgres.User.Password", "zitadel")
-	viper.Set("Database.Postgres.User.SSL.Mode", "disable")
-	viper.Set("Database.Postgres.Admin.Username", "zitadel")
-	viper.Set("Database.Postgres.Admin.Password", "zitadel")
-	viper.Set("Database.Postgres.Admin.SSL.Mode", "disable")
-
-	// Override Redis to point to testcontainer
-	viper.Set("Caches.Connectors.Redis.Addr", redis.Addr)
-
-	// Disable TLS and init projections for integration tests
-	viper.Set("tls.enabled", false)
-	viper.Set("externalSecure", false)
-	viper.Set("InitProjections.Enabled", true)
-
+	// Override infrastructure config via env vars.
+	// Env vars propagate to all viper instances (setup, start, child processes)
+	// while viper.Set() only affects the global viper instance.
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_HOST", pg.Host)
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_PORT", pg.Port)
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_USER_USERNAME", "zitadel")
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_USER_PASSWORD", "zitadel")
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE", "disable")
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME", "zitadel")
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD", "zitadel")
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE", "disable")
+	t.Setenv("ZITADEL_CACHES_CONNECTORS_REDIS_ENABLED", "true")
+	t.Setenv("ZITADEL_CACHES_CONNECTORS_REDIS_ADDR", redis.Addr)
 	t.Setenv("ZITADEL_PORT", "8082")
 	t.Setenv("ZITADEL_EXTERNALPORT", "8082")
 

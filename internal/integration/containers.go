@@ -21,7 +21,7 @@ import (
 const (
 	testcontainersEnvVar = "INTEGRATION_TESTCONTAINERS"
 	postgresImage        = "postgres:16-alpine"
-	redisImage           = "redis:7-alpine"
+	redisImage           = "redis:8-alpine"
 	postgresDB           = "zitadel"
 	postgresUser         = "zitadel"
 	postgresPassword     = "zitadel"
