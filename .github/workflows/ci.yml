@@ -7,19 +7,64 @@ on:
       - ci-proposal
 
 jobs:
-  ci:
+  # ─── Lint ───────────────────────────────────────────────────────────
+  lint:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         include:
           - project: "@zitadel/api"
-            target: lint
             go: true
+          - project: "@zitadel/login"
+            go: false
+          - project: "@zitadel/console"
+            go: false
+
+    name: "lint · ${{ matrix.project }}"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        if: matrix.go
+        with:
+          go-version-file: go.mod
+
+      - uses: golangci/golangci-lint-action@v9
+        if: matrix.go
+        with:
+          version: v2.11.3
+          install-only: true
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - uses: pnpm/action-setup@v4
+        with:
+          cache: true
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm nx run ${{ matrix.project }}:lint
+
+  # ─── Test ───────────────────────────────────────────────────────────
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # API unit tests
           - project: "@zitadel/api"
             target: test-unit
             go: true
             coverage_file: profile.api.test-unit.cov
+
+          # API integration tests (split into balanced groups)
           - project: "@zitadel/api"
             target: test-integration
             go: true
@@ -45,12 +90,8 @@ jobs:
             go: true
             group: "rest"
             package_filter: "project/v2,settings/v2,internal_permission,org/v2,webkey,saml,application/v2,group/v2,authorization/v2,idp,management,feature/v2"
-          - project: "@zitadel/api"
-            target: build
-            go: true
-          - project: "@zitadel/login"
-            target: lint
-            go: false
+
+          # Login tests
           - project: "@zitadel/login"
             target: test-unit
             go: false
@@ -62,64 +103,31 @@ jobs:
           - project: "@zitadel/login"
             target: test-dockerized
             go: false
-          - project: "@zitadel/login"
-            target: build
-            go: false
-          - project: "@zitadel/console"
-            target: lint
-            go: false
-          - project: "@zitadel/console"
-            target: build
-            go: false
-          - project: "@zitadel/functional-ui"
-            target: test
-            go: true
-            cypress: true
-          - project: "@zitadel/compose"
-            target: test
-            go: true
-            playwright: true
 
-    name: "${{ matrix.project }} · ${{ matrix.target }}${{ matrix.group && format(' ({0})', matrix.group) || '' }}"
+    name: "test · ${{ matrix.project }} · ${{ matrix.target }}${{ matrix.group && format(' ({0})', matrix.group) || '' }}"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
-      - name: Setup Go
-        uses: actions/setup-go@v6
+      - uses: actions/setup-go@v6
         if: matrix.go
         with:
           go-version-file: go.mod
 
-      - name: Setup golangci-lint
-        uses: golangci/golangci-lint-action@v9
-        if: matrix.go
-        with:
-          version: v2.11.3
-          install-only: true
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v4
         with:
           cache: true
 
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
 
       - name: Install Cypress system dependencies
         if: matrix.cypress
         run: sudo apt-get update && sudo apt-get install -y xvfb libgtk2.0-0 libgtk-3-0 libgbm-dev libnotify-dev libnss3 libxss1 libasound2t64
-
-      - name: Install Playwright browsers
-        if: matrix.playwright
-        run: pnpm --filter @zitadel/compose exec playwright install --with-deps chromium
 
       - name: Run ${{ matrix.target }}
         run: pnpm nx run ${{ matrix.project }}:${{ matrix.target }}
@@ -135,8 +143,95 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
           disable_search: true
 
+  # ─── Build ──────────────────────────────────────────────────────────
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: "@zitadel/api"
+            go: true
+          - project: "@zitadel/login"
+            go: false
+          - project: "@zitadel/console"
+            go: false
+
+    name: "build · ${{ matrix.project }}"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        if: matrix.go
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - uses: pnpm/action-setup@v4
+        with:
+          cache: true
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm nx run ${{ matrix.project }}:build
+
+  # ─── E2E ────────────────────────────────────────────────────────────
+  e2e:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: "@zitadel/functional-ui"
+            target: test
+            go: true
+            cypress: true
+          - project: "@zitadel/compose"
+            target: test
+            go: true
+            playwright: true
+
+    name: "e2e · ${{ matrix.project }}"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        if: matrix.go
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - uses: pnpm/action-setup@v4
+        with:
+          cache: true
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Cypress system dependencies
+        if: matrix.cypress
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgtk2.0-0 libgtk-3-0 libgbm-dev libnotify-dev libnss3 libxss1 libasound2t64
+
+      - name: Install Playwright browsers
+        if: matrix.playwright
+        run: pnpm --filter @zitadel/compose exec playwright install --with-deps chromium
+
+      - name: Run ${{ matrix.target }}
+        run: pnpm nx run ${{ matrix.project }}:${{ matrix.target }}
+
+  # ─── Release ────────────────────────────────────────────────────────
   release-snapshot:
-    needs: ci
+    needs: [lint, test, build, e2e]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
