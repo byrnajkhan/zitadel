@@ -1,4 +1,4 @@
-name: Generate
+name: New-CI
 
 on:
   pull_request:
@@ -8,9 +8,7 @@ on:
 
 jobs:
   generate:
-    runs-on: ubuntu-latest
-    env:
-      FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
 
@@ -27,5 +25,52 @@ jobs:
           cache: true
 
       - run: pnpm install --frozen-lockfile
-
       - run: pnpm nx run-many -t generate
+
+  lint-test:
+    needs: generate
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: "@zitadel/api"
+            targets: "lint test-unit"
+            go: true
+          - project: "@zitadel/login"
+            targets: "lint test-unit"
+            go: false
+          - project: "@zitadel/console"
+            targets: "lint"
+            go: false
+
+    name: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        if: matrix.go
+        with:
+          go-version-file: go.mod
+
+      - uses: golangci/golangci-lint-action@v9
+        if: matrix.go
+        with:
+          version: v2.11.3
+          install-only: true
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - uses: pnpm/action-setup@v4
+        with:
+          cache: true
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run targets
+        run: |
+          for target in ${{ matrix.targets }}; do
+            pnpm nx run ${{ matrix.project }}:${target}
+          done
