@@ -51,47 +51,17 @@ jobs:
       - name: Lint
         run: pnpm nx run ${{ matrix.project }}:lint
 
-  # ─── Test ───────────────────────────────────────────────────────────
+  # ─── Test (unit + login) ────────────────────────────────────────────
   test:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         include:
-          # API unit tests
           - project: "@zitadel/api"
             target: test-unit
             go: true
             coverage_file: profile.api.test-unit.cov
-
-          # API integration tests (split into balanced groups)
-          - project: "@zitadel/api"
-            target: test-integration
-            go: true
-            group: "action"
-            package_filter: "action/v2"
-          - project: "@zitadel/api"
-            target: test-integration
-            go: true
-            group: "session+oidc"
-            package_filter: "session/v2,api/oidc"
-          - project: "@zitadel/api"
-            target: test-integration
-            go: true
-            group: "user"
-            package_filter: "user/v2,user/v3alpha,userschema,scim"
-          - project: "@zitadel/api"
-            target: test-integration
-            go: true
-            group: "infra"
-            package_filter: "instance/v2,system,admin,notification"
-          - project: "@zitadel/api"
-            target: test-integration
-            go: true
-            group: "rest"
-            package_filter: "project/v2,settings/v2,internal_permission,org/v2,webkey,saml,application/v2,group/v2,authorization/v2,idp,management,feature/v2"
-
-          # Login tests
           - project: "@zitadel/login"
             target: test-unit
             go: false
@@ -104,7 +74,7 @@ jobs:
             target: test-dockerized
             go: false
 
-    name: "test · ${{ matrix.project }} · ${{ matrix.target }}${{ matrix.group && format(' ({0})', matrix.group) || '' }}"
+    name: "test · ${{ matrix.project }} · ${{ matrix.target }}"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -131,8 +101,6 @@ jobs:
 
       - name: Run ${{ matrix.target }}
         run: pnpm nx run ${{ matrix.project }}:${{ matrix.target }}
-        env:
-          INTEGRATION_PACKAGE_FILTER: ${{ matrix.package_filter || '' }}
 
       - name: Upload coverage
         if: matrix.coverage_file
@@ -142,6 +110,62 @@ jobs:
           flags: ${{ matrix.target }}
           token: ${{ secrets.CODECOV_TOKEN }}
           disable_search: true
+
+  # ─── Integration Test: Discover Packages ────────────────────────────
+  discover-integration-packages:
+    runs-on: ubuntu-24.04
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Discover integration test packages
+        id: list
+        run: |
+          packages=$(go list -tags integration ./internal/... \
+            | grep 'integration_test\|events_testing' \
+            | grep -v v2beta \
+            | jq -R '.' | jq -sc '.')
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          echo "Found $(echo "$packages" | jq length) packages"
+
+  # ─── Integration Test: Per-Package Runner ───────────────────────────
+  test-integration:
+    needs: discover-integration-packages
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJson(needs.discover-integration-packages.outputs.packages) }}
+
+    name: "integration · ${{ matrix.package }}"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - uses: pnpm/action-setup@v4
+        with:
+          cache: true
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Run integration tests
+        run: pnpm nx run @zitadel/api:test-integration
+        env:
+          INTEGRATION_PACKAGE_FILTER: ${{ matrix.package }}
 
   # ─── Build ──────────────────────────────────────────────────────────
   build:
@@ -231,7 +255,7 @@ jobs:
 
   # ─── Release ────────────────────────────────────────────────────────
   release-snapshot:
-    needs: [lint, test, build, e2e]
+    needs: [lint, test, test-integration, build, e2e]
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
