@@ -73,6 +73,24 @@
                 "{workspaceRoot}/.artifacts/bin/*/*/zitadel.local"
             ]
         },
+        "pack": {
+            "description": "Builds a local Docker image for the ZITADEL API (zitadel/zitadel:local). Cross-compiles for linux/amd64 and builds from the Dockerfile builder stage.",
+            "dependsOn": [
+                "generate",
+                "build-console"
+            ],
+            "executor": "nx:run-commands",
+            "options": {
+                "parallel": false,
+                "commands": [
+                    "GOOS=linux GOARCH=amd64 make build",
+                    "mkdir -p linux/amd64 && cp .artifacts/bin/linux/amd64/zitadel.local linux/amd64/zitadel",
+                    "docker build -f apps/api/Dockerfile --target builder -t zitadel/zitadel:local .",
+                    "rm -rf linux/amd64"
+                ]
+            },
+            "cache": false
+        },
         "generate": {
             "description": "Generates all code: gRPC/OpenAPI stubs, statik files, asset routes.",
             "dependsOn": [

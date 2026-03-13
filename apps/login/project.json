@@ -45,7 +45,7 @@
       "dependsOn": [
         "build"
       ],
-      "command": "docker build -f apps/login/Dockerfile -t zitadel/zitadel-login:local apps/login",
+      "command": "docker build -f apps/login/Dockerfile -t zitadel/zitadel-login:local .",
       "cache": false,
       "inputs": [
         "default",

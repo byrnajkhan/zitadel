@@ -25,6 +25,8 @@ FirstInstance:
 Log:
   Level: info
 
+Port: 8082
+
 ExternalSecure: false
 
 TLS:
