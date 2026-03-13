@@ -27,7 +27,7 @@ jobs:
             label: console
             go: false
 
-    name: "${{ matrix.label }} · lint"
+    name: "lint · ${{ matrix.label }}"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -96,7 +96,7 @@ jobs:
             target: test-dockerized
             go: false
 
-    name: "${{ matrix.label }} · ${{ matrix.target }}"
+    name: "test · ${{ matrix.label }} · ${{ matrix.target }}"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -217,7 +217,7 @@ jobs:
             label: console
             go: false
 
-    name: "${{ matrix.label }} · build"
+    name: "build · ${{ matrix.label }}"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -267,7 +267,7 @@ jobs:
             go: true
             playwright: true
 
-    name: "${{ matrix.label }} · e2e"
+    name: "e2e · ${{ matrix.label }}"
     steps:
       - uses: actions/checkout@v6
         with:
