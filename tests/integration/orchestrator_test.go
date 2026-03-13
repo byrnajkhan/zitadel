@@ -144,21 +144,28 @@ func TestIntegration(t *testing.T) {
 
 	// Phase 5: Run integration test packages
 	logf("Discovering integration test packages...")
-	packages, skippedPkgs, err := discoverIntegrationPackages()
+	packageFilter := os.Getenv("INTEGRATION_PACKAGE_FILTER")
+	packages, skippedPkgs, filteredPkgs, err := discoverIntegrationPackages(packageFilter)
 	require.NoError(t, err, "discover packages")
-	logf("Found %d integration test packages (%d v2beta packages skipped)", len(packages), len(skippedPkgs))
+	logf("Found %d integration test packages (%d v2beta skipped, %d filtered out)", len(packages), len(skippedPkgs), len(filteredPkgs))
+	if packageFilter != "" {
+		logf("Package filter: %s", packageFilter)
+	}
 	for _, s := range skippedPkgs {
 		logf("  skipping v2beta: %s", s)
+	}
+	for _, s := range filteredPkgs {
+		logf("  filtered out: %s", s)
 	}
 
 	logf("Running integration tests...")
 	// Allow overriding parallelism via INTEGRATION_PARALLELISM env var.
-	// Default: 2. Each package creates an isolated ZITADEL instance
+	// Default: 4. Each package creates an isolated ZITADEL instance
 	// (random subdomain), so cross-package state is safe. Higher values reduce wall
 	// time at the cost of DB/CPU load.
 	parallelism := os.Getenv("INTEGRATION_PARALLELISM")
 	if parallelism == "" {
-		parallelism = "2"
+		parallelism = "4"
 	}
 	logf("Package parallelism: %s (override with INTEGRATION_PARALLELISM)", parallelism)
 	args := []string{
@@ -194,13 +201,29 @@ func TestIntegration(t *testing.T) {
 }
 
 // discoverIntegrationPackages finds all Go packages matching the integration test pattern.
-// It returns the packages to run and the packages that were skipped (v2beta).
-func discoverIntegrationPackages() (packages []string, skipped []string, err error) {
+// It returns the packages to run, the packages that were skipped (v2beta), and the
+// packages that were filtered out by the filter parameter.
+//
+// The filter parameter is a comma-separated list of substrings. When non-empty, a package
+// must contain at least one of the substrings to be included. This allows grouping packages
+// for CI matrix splitting, e.g. INTEGRATION_PACKAGE_FILTER="action,session" will only
+// include packages whose import path contains "action" or "session".
+func discoverIntegrationPackages(filter string) (packages []string, skipped []string, filtered []string, err error) {
 	cmd := exec.Command("go", "list", "-tags", "integration", "./internal/...")
 	cmd.Dir = "."
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, nil, fmt.Errorf("go list: %w", err)
+		return nil, nil, nil, fmt.Errorf("go list: %w", err)
+	}
+
+	// Parse filter patterns from comma-separated string.
+	var filters []string
+	if filter != "" {
+		for _, f := range strings.Split(filter, ",") {
+			if f = strings.TrimSpace(f); f != "" {
+				filters = append(filters, f)
+			}
+		}
 	}
 
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -210,14 +233,29 @@ func discoverIntegrationPackages() (packages []string, skipped []string, err err
 				skipped = append(skipped, line)
 				continue
 			}
+			// Apply filter if set.
+			if len(filters) > 0 && !matchesAny(line, filters) {
+				filtered = append(filtered, line)
+				continue
+			}
 			packages = append(packages, line)
 		}
 	}
 
 	if len(packages) == 0 {
-		return nil, nil, fmt.Errorf("no integration test packages found")
+		return nil, nil, nil, fmt.Errorf("no integration test packages found (filter=%q)", filter)
 	}
-	return packages, skipped, nil
+	return packages, skipped, filtered, nil
+}
+
+// matchesAny returns true if s contains any of the given substrings.
+func matchesAny(s string, substrings []string) bool {
+	for _, sub := range substrings {
+		if strings.Contains(s, sub) {
+			return true
+		}
+	}
+	return false
 }
 
 // chdirToModuleRoot walks up from the test file's directory until it finds go.mod,

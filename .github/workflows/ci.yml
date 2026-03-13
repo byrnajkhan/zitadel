@@ -23,6 +23,28 @@ jobs:
           - project: "@zitadel/api"
             target: test-integration
             go: true
+            group: "action"
+            package_filter: "action/v2"
+          - project: "@zitadel/api"
+            target: test-integration
+            go: true
+            group: "session+oidc"
+            package_filter: "session/v2,api/oidc"
+          - project: "@zitadel/api"
+            target: test-integration
+            go: true
+            group: "user"
+            package_filter: "user/v2,user/v3alpha,userschema,scim"
+          - project: "@zitadel/api"
+            target: test-integration
+            go: true
+            group: "infra"
+            package_filter: "instance/v2,system,admin,notification"
+          - project: "@zitadel/api"
+            target: test-integration
+            go: true
+            group: "rest"
+            package_filter: "project/v2,settings/v2,internal_permission,org/v2,webkey,saml,application/v2,group/v2,authorization/v2,idp,management,feature/v2"
           - project: "@zitadel/api"
             target: build
             go: true
@@ -58,7 +80,7 @@ jobs:
             go: true
             playwright: true
 
-    name: "${{ matrix.project }} · ${{ matrix.target }}"
+    name: "${{ matrix.project }} · ${{ matrix.target }}${{ matrix.group && format(' ({0})', matrix.group) || '' }}"
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -101,6 +123,8 @@ jobs:
 
       - name: Run ${{ matrix.target }}
         run: pnpm nx run ${{ matrix.project }}:${{ matrix.target }}
+        env:
+          INTEGRATION_PACKAGE_FILTER: ${{ matrix.package_filter || '' }}
 
       - name: Upload coverage
         if: matrix.coverage_file

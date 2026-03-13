@@ -308,6 +308,18 @@ func (i *Instance) DeleteUserMetadata(ctx context.Context, id, key string) *user
 	return resp
 }
 
+func (i *Instance) SetOrganizationMetadata(ctx context.Context, orgID, key, value string) *org.SetOrganizationMetadataResponse {
+	resp, err := i.Client.OrgV2.SetOrganizationMetadata(ctx, &org.SetOrganizationMetadataRequest{
+		OrganizationId: orgID,
+		Metadata: []*org.Metadata{{
+			Key:   key,
+			Value: []byte(base64.StdEncoding.EncodeToString([]byte(value))),
+		}},
+	})
+	logging.OnError(err).Panic("set organization metadata")
+	return resp
+}
+
 func (i *Instance) CreateUserTypeHuman(ctx context.Context, email string) *user_v2.CreateUserResponse {
 	resp, err := i.Client.UserV2.CreateUser(ctx, &user_v2.CreateUserRequest{
 		OrganizationId: i.DefaultOrg.GetId(),

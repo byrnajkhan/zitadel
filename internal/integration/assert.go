@@ -1,6 +1,7 @@
 package integration
 
 import (
+	"sort"
 	"testing"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	metadata "github.com/zitadel/zitadel/pkg/grpc/metadata/v2"
 	resources_object "github.com/zitadel/zitadel/pkg/grpc/resources/object/v3alpha"
 )
 
@@ -176,3 +178,30 @@ func diffProto(expected, actual proto.Message) string {
 	}
 	return "\n\nDiff:\n" + diff
 }
+
+// AssertMetadataEquals compares two metadata slices by key and value,
+// ignoring dynamic fields like timestamps and resource owner.
+// Both slices are sorted by key before comparison.
+func AssertMetadataEquals(t assert.TestingT, expected []*metadata.Metadata, actual []*metadata.Metadata) {
+	if !assert.Len(t, actual, len(expected)) {
+		return
+	}
+
+	sortedExpected := make([]*metadata.Metadata, len(expected))
+	copy(sortedExpected, expected)
+	sort.Slice(sortedExpected, func(i, j int) bool {
+		return sortedExpected[i].GetKey() < sortedExpected[j].GetKey()
+	})
+
+	sortedActual := make([]*metadata.Metadata, len(actual))
+	copy(sortedActual, actual)
+	sort.Slice(sortedActual, func(i, j int) bool {
+		return sortedActual[i].GetKey() < sortedActual[j].GetKey()
+	})
+
+	for i := range sortedExpected {
+		assert.Equal(t, sortedExpected[i].GetKey(), sortedActual[i].GetKey())
+		assert.Equal(t, sortedExpected[i].GetValue(), sortedActual[i].GetValue())
+	}
+}
+
