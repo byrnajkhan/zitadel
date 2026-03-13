@@ -10,22 +10,31 @@ jobs:
   generate:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout
+        uses: actions/checkout@v6
 
-      - uses: actions/setup-go@v6
+      - name: Setup Go
+        uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@v6
+      - name: Setup Node
+        uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
 
-      - uses: pnpm/action-setup@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
         with:
           cache: true
 
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm nx run-many -t generate -p @zitadel/api @zitadel/login @zitadel/console --skip-nx-cache
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate code
+        uses: raegen/nx@v1
+        with:
+          nx: run-many -t generate -p @zitadel/api @zitadel/login @zitadel/console
 
   lint-test:
     needs: generate
@@ -46,31 +55,36 @@ jobs:
 
     name: ${{ matrix.project }}
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout
+        uses: actions/checkout@v6
 
-      - uses: actions/setup-go@v6
+      - name: Setup Go
+        uses: actions/setup-go@v6
         if: matrix.go
         with:
           go-version-file: go.mod
 
-      - uses: golangci/golangci-lint-action@v9
+      - name: Setup golangci-lint
+        uses: golangci/golangci-lint-action@v9
         if: matrix.go
         with:
           version: v2.11.3
           install-only: true
 
-      - uses: actions/setup-node@v6
+      - name: Setup Node
+        uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
 
-      - uses: pnpm/action-setup@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
         with:
           cache: true
 
-      - run: pnpm install --frozen-lockfile
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Run targets
-        run: |
-          for target in ${{ matrix.targets }}; do
-            pnpm nx run ${{ matrix.project }}:${target} --skip-nx-cache
-          done
+        uses: raegen/nx@v1
+        with:
+          nx: run-many -t ${{ matrix.targets }} -p ${{ matrix.project }}
