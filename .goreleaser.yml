@@ -4,8 +4,9 @@ project_name: zitadel
 
 before:
   hooks:
-    # Ensure proto stubs and generated code are up to date
-    - make generate-stubs generate-assets
+    - pnpm install --frozen-lockfile
+    - pnpm nx run-many -t build -p @zitadel/console @zitadel/login
+    - make embed-console
 
 builds:
   - id: zitadel
@@ -26,39 +27,13 @@ builds:
       - -X github.com/zitadel/zitadel/cmd/build.commit={{.ShortCommit}}
       - -X github.com/zitadel/zitadel/cmd/build.date={{.Date}}
 
-  - id: zitadel-cli
-    main: ./backend/main.go
-    binary: zitadel-cli
-    env:
-      - CGO_ENABLED=0
-    goos:
-      - linux
-      - darwin
-      - windows
-    goarch:
-      - amd64
-      - arm64
-    ldflags:
-      - -s -w
-      - -X github.com/zitadel/zitadel/cmd/build.version={{.Version}}
-      - -X github.com/zitadel/zitadel/cmd/build.commit={{.ShortCommit}}
-      - -X github.com/zitadel/zitadel/cmd/build.date={{.Date}}
-
 archives:
   - id: zitadel
-    builds:
+    ids:
       - zitadel
     name_template: "zitadel-{{ .Os }}-{{ .Arch }}"
-    format: tar.gz
-    files:
-      - README.md
-      - LICENSE
-
-  - id: zitadel-cli
-    builds:
-      - zitadel-cli
-    name_template: "zitadel-cli-{{ .Os }}-{{ .Arch }}"
-    format: tar.gz
+    formats:
+      - tar.gz
     files:
       - README.md
       - LICENSE
@@ -76,16 +51,85 @@ changelog:
       - "^ci:"
       - "^test:"
 
+# Docker images — deployment-only Dockerfiles
+# All building happens inside the devcontainer; Dockerfiles just COPY artifacts.
+dockers_v2:
+  # API container — copy-only Dockerfile, GoReleaser provides the binary
+  - id: zitadel
+    ids:
+      - zitadel
+    images:
+      - "ghcr.io/zitadel/zitadel"
+    tags:
+      - "{{ .Version }}"
+      - "{{ .Major }}.{{ .Minor }}"
+      - latest
+    dockerfile: apps/api/Dockerfile
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    build_args:
+      BINARY: zitadel
+
+  # Login container — copies pre-built Next.js standalone output
+  - id: login
+    ids: []
+    images:
+      - "ghcr.io/zitadel/login"
+    tags:
+      - "{{ .Version }}"
+      - "{{ .Major }}.{{ .Minor }}"
+      - latest
+    dockerfile: apps/login/Dockerfile
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    extra_files:
+      - apps/login/.next/standalone
+
+# Native packages (deb, rpm, apk)
+nfpms:
+  - id: zitadel
+    ids:
+      - zitadel
+    package_name: zitadel
+    vendor: ZITADEL
+    homepage: https://zitadel.com
+    maintainer: ZITADEL <hi@zitadel.com>
+    description: "ZITADEL Identity Management System"
+    license: Apache-2.0
+    formats:
+      - deb
+      - rpm
+      - apk
+    dependencies:
+      - postgresql (>= 14)
+    contents:
+      - src: cmd/defaults.yaml
+        dst: /etc/zitadel/defaults.yaml
+        type: config
+
+  - id: zitadel-cli
+    ids:
+      - zitadel-cli
+    package_name: zitadel-cli
+    vendor: ZITADEL
+    homepage: https://zitadel.com
+    maintainer: ZITADEL <hi@zitadel.com>
+    description: "ZITADEL CLI"
+    license: Apache-2.0
+    formats:
+      - deb
+      - rpm
+      - apk
+
 release:
   github:
     owner: zitadel
     name: zitadel
   draft: true
-  extra_files:
-    # Login archive is built separately by NX/pnpm
-    - glob: .artifacts/pack/zitadel-login.tar.gz
 
-brews:
+homebrew_casks:
   - name: zitadel
     ids:
       - zitadel
@@ -113,17 +157,3 @@ brews:
     homepage: https://zitadel.com
     description: "ZITADEL CLI"
     license: Apache-2.0
-
-# Placeholder for future native packages (apt/rpm)
-# nfpms:
-#   - id: zitadel
-#     package_name: zitadel
-#     vendor: ZITADEL
-#     homepage: https://zitadel.com
-#     license: Apache-2.0
-#     formats: [deb, rpm, apk]
-#     dependencies:
-#       - postgresql (>= 14)
-#     contents:
-#       - src: ./zitadel
-#         dst: /usr/bin/zitadel

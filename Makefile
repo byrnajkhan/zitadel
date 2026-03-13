@@ -69,6 +69,12 @@ generate: generate-stubs generate-statik generate-assets
 
 # ─── Build ───────────────────────────────────────────────────────────────────
 
+.PHONY: embed-console
+embed-console:
+	@echo "==> Copying Console dist to API embed directory..."
+	find internal/api/ui/console/static -mindepth 1 ! -name 'gitkeep' -delete
+	cp -r console/dist/console/* internal/api/ui/console/static/
+
 .PHONY: build
 build:
 	@echo "==> Building zitadel for $(GOOS)/$(GOARCH)..."
@@ -136,11 +142,14 @@ help:
 	@echo "  make generate          Generate all code (proto stubs, statik, assets)"
 	@echo "  make build             Build the API binary for the current platform"
 	@echo "  make build-cli         Build the CLI binary for the current platform"
-	@echo "  make pack              Cross-compile and archive for all platforms"
 	@echo "  make lint              Lint Go code with golangci-lint"
 	@echo "  make test-unit         Run unit tests with coverage"
 	@echo "  make test-integration  Run integration tests"
 	@echo "  make clean             Remove build artifacts"
+	@echo ""
+	@echo "Release (run inside devcontainer):"
+	@echo "  goreleaser build --snapshot --clean   Local multi-platform build"
+	@echo "  goreleaser release --clean            Full release pipeline"
 	@echo ""
 	@echo "Variables:"
 	@echo "  VERSION=$(VERSION)     Version string for ldflags"
