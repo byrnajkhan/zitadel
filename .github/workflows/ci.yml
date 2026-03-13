@@ -6,6 +6,9 @@ on:
     branches:
       - ci-proposal
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   # ─── Lint ───────────────────────────────────────────────────────────
   lint:
@@ -143,7 +146,7 @@ jobs:
         run: |
           packages=$(find internal -type d \( -name 'integration_test' -o -name 'events_testing' \) \
             | grep -v v2beta \
-            | sed 's|^|github.com/zitadel/zitadel/|' \
+            | sed 's|^internal/||; s|/integration_test$||; s|/events_testing$||' \
             | jq -R '.' | jq -sc '.')
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
           echo "Found $(echo "$packages" | jq length) packages"
