@@ -62,6 +62,9 @@ jobs:
             target: test-unit
             go: true
             coverage_file: profile.api.test-unit.cov
+          - project: "@zitadel/api"
+            target: test-unit-race
+            go: true
           - project: "@zitadel/login"
             target: test-unit
             go: false
