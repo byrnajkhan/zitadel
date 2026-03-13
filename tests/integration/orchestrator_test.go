@@ -1,236 +1,263 @@
 //go:build integration
 
-// Package integration_test provides an orchestrator that starts all infrastructure
-// (Postgres, Redis) via testcontainers-go, boots ZITADEL in-process, and then
-// runs all integration test packages.
 package integration_test
 
 import (
-	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
-	"github.com/spf13/cobra"
-	"github.com/spf13/viper"
+	"github.com/stretchr/testify/require"
 
-	"github.com/zitadel/zitadel/cmd"
-	"github.com/zitadel/zitadel/cmd/initialise"
-	"github.com/zitadel/zitadel/cmd/setup"
-	"github.com/zitadel/zitadel/cmd/start"
-	"github.com/zitadel/zitadel/internal/integration"
+	"github.com/zitadel/zitadel/tests/integration/infra"
 )
 
-// TestIntegration is the single orchestrator entry point.
-// It starts testcontainers for Postgres and Redis, boots ZITADEL in-process,
-// then discovers and runs all integration_test packages under internal/.
+const (
+	masterKey  = "MasterkeyNeedsToHave32Characters"
+	configFile = "apps/api/test-integration-api.yaml"
+	logDir     = ".artifacts"
+)
+
 func TestIntegration(t *testing.T) {
 	if testing.Short() {
-		t.Skip("skipping integration tests in short mode")
+		t.Skip("skipping integration test orchestrator in short mode")
 	}
 
-	ctx, cancel := context.WithCancel(t.Context())
+	// Go tests run with cwd set to the package directory. Change to the module
+	// root so that relative paths (configFile, go list) work correctly.
+	require.NoError(t, chdirToModuleRoot(), "chdir to module root")
+
+	// Create log directory and orchestrator log file first, before anything else.
+	// Nx TUI buffers both stdout and stderr of child processes, so writing to
+	// os.Stderr alone is insufficient — the output only appears when the task
+	// finishes. A dedicated log file allows:
+	//   tail -f .artifacts/integration-orchestrator.log
+	// in a separate terminal for real-time progress.
+	require.NoError(t, os.MkdirAll(logDir, 0o755))
+	orchLogPath := filepath.Join(logDir, "integration-orchestrator.log")
+	orchLogFile, err := os.Create(orchLogPath)
+	require.NoError(t, err, "create orchestrator log file")
+	defer orchLogFile.Close()
+
+	// logw writes to both stderr (for Nx non-TUI / direct invocation) and the
+	// orchestrator log file (for tailing under Nx TUI).
+	logw := io.MultiWriter(os.Stderr, orchLogFile)
+	logf := func(format string, a ...any) {
+		fmt.Fprintf(logw, "[integration] "+format+"\n", a...)
+	}
+
+	absOrchLogPath, _ := filepath.Abs(orchLogPath)
+	logf("Orchestrator log: %s (tail -f to follow)", absOrchLogPath)
+
+	// Intercept SIGTERM/SIGINT so deferred cleanup (container termination,
+	// ZITADEL shutdown) runs instead of the process being killed immediately
+	// by Nx or Ctrl-C.
+	sigCtx, sigStop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer sigStop()
+
+	// The orchestrator timeout must exceed the child go-test timeout (60m) so
+	// that the parent context never expires before the child finishes.
+	// Pattern: orchestrator = child timeout + grace period.
+	ctx, cancel := context.WithTimeout(sigCtx, 65*time.Minute)
 	defer cancel()
 
-	// 1. Start infrastructure via testcontainers
-	t.Log("Starting Postgres testcontainer...")
-	pg, pgCleanup := integration.StartPostgres(ctx)
-	t.Cleanup(pgCleanup)
-	t.Logf("Postgres ready at %s", pg.ConnStr)
+	// Use a separate context for cleanup that is NOT tied to signals/timeout.
+	// Container.Terminate and ZITADEL.Shutdown need a live context even after
+	// the main ctx is cancelled by SIGTERM or timeout.
+	cleanupCtx, cleanupCancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cleanupCancel()
 
-	t.Log("Starting Redis testcontainer...")
-	redis, redisCleanup := integration.StartRedis(ctx)
-	t.Cleanup(redisCleanup)
-	t.Logf("Redis ready at %s", redis.Addr)
+	// Phase 1: Start infrastructure containers
+	logf("Starting Postgres container...")
+	pgContainer, pgCfg, err := infra.StartPostgres(ctx, logw)
+	require.NoError(t, err, "start postgres")
+	defer func() {
+		logf("Terminating Postgres container...")
+		if err := pgContainer.Terminate(cleanupCtx); err != nil {
+			logf("Postgres terminate error: %v", err)
+		}
+	}()
+	logf("Postgres ready at %s:%s", pgCfg.Host, pgCfg.Port)
 
-	// 2. Configure ZITADEL via the global viper instance (required by NewConfig)
-	viper.Reset()
-	viper.AutomaticEnv()
-	viper.SetEnvPrefix("ZITADEL")
-	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	viper.SetConfigType("yaml")
+	logf("Starting Redis container...")
+	redisContainer, redisCfg, err := infra.StartRedis(ctx, logw)
+	require.NoError(t, err, "start redis")
+	defer func() {
+		logf("Terminating Redis container...")
+		if err := redisContainer.Terminate(cleanupCtx); err != nil {
+			logf("Redis terminate error: %v", err)
+		}
+	}()
+	logf("Redis ready at %s", redisCfg.Addr)
 
-	if err := viper.ReadConfig(bytes.NewReader(cmd.DefaultConfig())); err != nil {
-		t.Fatalf("failed to read default config: %v", err)
-	}
-
-	// Load integration-specific overrides
-	repoRoot := findRepoRoot(t)
-	integrationConfig := filepath.Join(repoRoot, "apps", "api", "test-integration-api.yaml")
-	viper.SetConfigFile(integrationConfig)
-	if err := viper.MergeInConfig(); err != nil {
-		t.Fatalf("failed to merge integration config: %v", err)
-	}
-
-	// Override infrastructure config via env vars.
-	// Env vars propagate to all viper instances (setup, start, child processes)
-	// while viper.Set() only affects the global viper instance.
-	t.Setenv("ZITADEL_DATABASE_POSTGRES_HOST", pg.Host)
-	t.Setenv("ZITADEL_DATABASE_POSTGRES_PORT", pg.Port)
+	// Phase 2: Configure ZITADEL to use testcontainers
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_HOST", pgCfg.Host)
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_PORT", pgCfg.Port)
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME", pgCfg.User)
+	t.Setenv("ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD", pgCfg.Password)
 	t.Setenv("ZITADEL_DATABASE_POSTGRES_USER_USERNAME", "zitadel")
-	t.Setenv("ZITADEL_DATABASE_POSTGRES_USER_PASSWORD", "zitadel")
 	t.Setenv("ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE", "disable")
-	t.Setenv("ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME", "zitadel")
-	t.Setenv("ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD", "zitadel")
 	t.Setenv("ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE", "disable")
 	t.Setenv("ZITADEL_CACHES_CONNECTORS_REDIS_ENABLED", "true")
-	t.Setenv("ZITADEL_CACHES_CONNECTORS_REDIS_ADDR", redis.Addr)
+	t.Setenv("ZITADEL_CACHES_CONNECTORS_REDIS_ADDR", redisCfg.Addr)
+
+	// Match the port expected by internal/integration/config/client.yaml
 	t.Setenv("ZITADEL_PORT", "8082")
 	t.Setenv("ZITADEL_EXTERNALPORT", "8082")
 
-	// Create PAT output directory
-	patDir := filepath.Join(repoRoot, ".artifacts", "api-test-integration")
-	if err := os.MkdirAll(patDir, 0o755); err != nil {
-		t.Fatalf("failed to create PAT directory: %v", err)
-	}
-
-	// Create a minimal cobra command to satisfy NewConfig signatures.
-	// NewConfig only uses cmd.Context() and cmd.SetContext().
-	cobraCmd := &cobra.Command{}
-	cobraCmd.SetContext(ctx)
-	masterKey := "MasterkeyNeedsToHave32Characters"
-
-	// Phase 1: Initialise (create DB schema, users, grants)
-	t.Log("Running initialise phase...")
-	initConfig, initShutdown, err := initialise.NewConfig(cobraCmd, viper.GetViper())
-	if err != nil {
-		t.Fatalf("init config: %v", err)
-	}
-	if err = initialise.InitAll(cobraCmd.Context(), initConfig); err != nil {
-		t.Fatalf("init all: %v", err)
-	}
-	_ = initShutdown(cobraCmd.Context())
-
-	// Phase 2: Setup (run migrations, create first instance)
-	t.Log("Running setup phase...")
-	setupConfig, setupShutdown, err := setup.NewConfig(cobraCmd, viper.GetViper())
-	if err != nil {
-		t.Fatalf("setup config: %v", err)
-	}
-	setupSteps, err := setup.NewSteps(cobraCmd.Context(), viper.New())
-	if err != nil {
-		t.Fatalf("setup steps: %v", err)
-	}
-	if err = setup.Setup(cobraCmd.Context(), setupConfig, setupSteps, masterKey); err != nil {
-		t.Fatalf("setup: %v", err)
-	}
-	_ = setupShutdown(cobraCmd.Context())
-
 	// Phase 3: Start ZITADEL in-process
-	t.Log("Starting ZITADEL...")
-	startConfig, startShutdown, err := start.NewConfig(cobraCmd, viper.GetViper())
-	if err != nil {
-		t.Fatalf("start config: %v", err)
-	}
-
-	serverCh := make(chan *start.Server, 1)
-	errCh := make(chan error, 1)
-	serverCtx, serverCancel := context.WithCancel(cobraCmd.Context())
-	go func() {
-		err := start.StartZitadel(serverCtx, startConfig, masterKey, serverCh)
-		_ = startShutdown(serverCtx)
-		errCh <- err
+	// The integration build tag causes ZITADEL to start a sink server on
+	// port 8081. Fail fast with a helpful message if the port is already in
+	// use (e.g. by a leftover process from a previous run).
+	require.NoError(t, waitForPortFree(ctx, "127.0.0.1:8081", 10*time.Second),
+		"port 8081 is in use; a previous integration test run may still be running — "+
+			"kill the leftover process and retry")
+	require.NoError(t, waitForPortFree(ctx, "127.0.0.1:8082", 10*time.Second),
+		"port 8082 is in use; a previous integration test run may still be running — "+
+			"kill the leftover process and retry")
+	logf("Starting ZITADEL (init → setup → start)...")
+	instance, err := infra.StartZITADEL(ctx, []string{configFile}, masterKey)
+	require.NoError(t, err, "start ZITADEL")
+	defer func() {
+		logf("Shutting down ZITADEL...")
+		if err := instance.Shutdown(cleanupCtx); err != nil {
+			logf("ZITADEL shutdown error (may be expected): %v", err)
+		}
 	}()
 
-	// Wait for server or error
-	select {
-	case server := <-serverCh:
-		t.Logf("ZITADEL started, listening on port %d", server.Config.Port)
-	case err := <-errCh:
-		serverCancel()
-		t.Fatalf("ZITADEL failed to start: %v", err)
-	case <-time.After(5 * time.Minute):
-		serverCancel()
-		t.Fatal("ZITADEL startup timed out")
+	// Phase 4: Wait for ZITADEL to be healthy
+	healthCtx, healthCancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer healthCancel()
+	logf("Waiting for ZITADEL health check...")
+	require.NoError(t, infra.WaitForHealthy(healthCtx, "http://localhost:8082"), "health check")
+	logf("ZITADEL is ready")
+
+	// Phase 5: Run integration test packages
+	logf("Discovering integration test packages...")
+	packages, skippedPkgs, err := discoverIntegrationPackages()
+	require.NoError(t, err, "discover packages")
+	logf("Found %d integration test packages (%d v2beta packages skipped)", len(packages), len(skippedPkgs))
+	for _, s := range skippedPkgs {
+		logf("  skipping v2beta: %s", s)
 	}
 
-	// 4. Discover and run integration test packages
-	packages := discoverIntegrationPackages(t, repoRoot)
-	if len(packages) == 0 {
-		t.Fatal("no integration test packages found")
+	logf("Running integration tests...")
+	// Allow overriding parallelism via INTEGRATION_PARALLELISM env var.
+	// Default: 2. Each package creates an isolated ZITADEL instance
+	// (random subdomain), so cross-package state is safe. Higher values reduce wall
+	// time at the cost of DB/CPU load.
+	parallelism := os.Getenv("INTEGRATION_PARALLELISM")
+	if parallelism == "" {
+		parallelism = "2"
 	}
-	t.Logf("Found %d integration test packages", len(packages))
-
-	// Run tests via go test subprocess
-	args := []string{"test",
+	logf("Package parallelism: %s (override with INTEGRATION_PARALLELISM)", parallelism)
+	args := []string{
+		"test",
+		"-count", "1",
 		"-tags", "integration",
 		"-timeout", "60m",
-		"-count", "1",
-		"-p", "1",
+		"-p", parallelism,
 		"-v",
+	}
+
+	// Forward -race to the child if the orchestrator itself was built with it.
+	// This avoids a redundant full recompile when -race isn't requested.
+	if raceEnabled {
+		args = append(args[:1], append([]string{"-race"}, args[1:]...)...)
 	}
 	args = append(args, packages...)
 
-	goTest := exec.CommandContext(ctx, "go", args...)
-	goTest.Dir = repoRoot
-	goTest.Stdout = os.Stdout
-	goTest.Stderr = os.Stderr
-	goTest.Env = append(os.Environ(),
-		"INTEGRATION_TESTCONTAINERS=true",
-	)
+	cmd := exec.CommandContext(ctx, "go", args...)
+	cmd.Dir = "." // repo root
 
-	if err := goTest.Run(); err != nil {
-		t.Fatalf("integration tests failed: %v", err)
-	}
+	configureChildCommand(cmd)
 
-	// 5. Shutdown
-	serverCancel()
-	select {
-	case err := <-errCh:
-		if err != nil {
-			t.Logf("ZITADEL shutdown: %v", err)
-		}
-	case <-time.After(30 * time.Second):
-		t.Log("ZITADEL shutdown timed out")
-	}
+	// Route all test output through the single orchestrator log writer.
+	cmd.Stdout = logw
+	cmd.Stderr = logw
+	// Inherit all env vars including our ZITADEL_* overrides
+	cmd.Env = os.Environ()
+
+	err = cmd.Run()
+	require.NoError(t, err, "integration tests failed; see %s", absOrchLogPath)
+	logf("All integration tests passed")
 }
 
-// findRepoRoot returns the absolute path to the git repository root.
-func findRepoRoot(t *testing.T) string {
-	t.Helper()
-	out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
-	if err != nil {
-		t.Fatalf("failed to find repo root: %v", err)
-	}
-	return strings.TrimSpace(string(out))
-}
-
-// discoverIntegrationPackages finds all Go packages that contain
-// files with the "integration" build tag.
-func discoverIntegrationPackages(t *testing.T, repoRoot string) []string {
-	t.Helper()
-
-	// Find all directories containing files with //go:build integration
-	cmd := exec.Command("grep", "-rl", "--include=*.go", "//go:build integration", "internal/")
-	cmd.Dir = repoRoot
+// discoverIntegrationPackages finds all Go packages matching the integration test pattern.
+// It returns the packages to run and the packages that were skipped (v2beta).
+func discoverIntegrationPackages() (packages []string, skipped []string, err error) {
+	cmd := exec.Command("go", "list", "-tags", "integration", "./internal/...")
+	cmd.Dir = "."
 	out, err := cmd.Output()
 	if err != nil {
-		// grep returns exit 1 if no matches
-		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 {
-			return nil
-		}
-		t.Fatalf("failed to discover integration packages: %v", err)
+		return nil, nil, fmt.Errorf("go list: %w", err)
 	}
 
-	// Extract unique directory paths and convert to Go import paths
-	seen := make(map[string]bool)
-	var packages []string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if line == "" {
-			continue
-		}
-		dir := filepath.Dir(line)
-		pkg := fmt.Sprintf("./%s/...", dir)
-		// Deduplicate at directory level
-		if !seen[dir] {
-			seen[dir] = true
-			packages = append(packages, pkg)
+		if strings.Contains(line, "integration_test") || strings.Contains(line, "events_testing") {
+			// Skip v2beta packages — these APIs are being removed.
+			if strings.Contains(line, "v2beta") {
+				skipped = append(skipped, line)
+				continue
+			}
+			packages = append(packages, line)
 		}
 	}
-	return packages
+
+	if len(packages) == 0 {
+		return nil, nil, fmt.Errorf("no integration test packages found")
+	}
+	return packages, skipped, nil
+}
+
+// chdirToModuleRoot walks up from the test file's directory until it finds go.mod,
+// then changes the working directory to that location.
+func chdirToModuleRoot() error {
+	_, filename, _, ok := runtime.Caller(0)
+	if !ok {
+		return fmt.Errorf("runtime.Caller failed")
+	}
+	dir := filepath.Dir(filename)
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return os.Chdir(dir)
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return fmt.Errorf("go.mod not found starting from %s", filepath.Dir(filename))
+		}
+		dir = parent
+	}
+}
+
+// waitForPortFree polls until the given address is not in use or the deadline
+// is reached. It returns nil if the port is free, or a timeout error.
+func waitForPortFree(ctx context.Context, addr string, maxWait time.Duration) error {
+	deadline := time.Now().Add(maxWait)
+	for {
+		conn, err := net.DialTimeout("tcp", addr, time.Second)
+		if err != nil {
+			// Port is not in use — we're free to proceed.
+			return nil
+		}
+		conn.Close()
+		if time.Now().After(deadline) {
+			return fmt.Errorf("timed out waiting for %s to be free after %s", addr, maxWait)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
 }
