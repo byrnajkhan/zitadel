@@ -1,8 +1,15 @@
-import { GenericContainer, Wait, type StartedTestContainer } from "testcontainers";
+import { GenericContainer, type ImagePullPolicy, Wait, type StartedTestContainer } from "testcontainers";
 
 const MOCK_IMAGE = "zitadel/login-api-mock:local";
 const STUBS_PORT = 22220;
 const MOCK_PORT = 22222;
+
+/** Never pull – the image must already exist locally (built by @zitadel/login-api-mock:build). */
+class NeverPullPolicy implements ImagePullPolicy {
+  shouldPull(): boolean {
+    return false;
+  }
+}
 
 let container: StartedTestContainer | undefined;
 
@@ -32,6 +39,7 @@ export async function startMockContainer(): Promise<{
   console.log("Starting grpc-mock container via testcontainers...");
 
   container = await new GenericContainer(MOCK_IMAGE)
+    .withPullPolicy(new NeverPullPolicy())
     .withExposedPorts(
       { container: STUBS_PORT, host: STUBS_PORT },
       { container: MOCK_PORT, host: MOCK_PORT },

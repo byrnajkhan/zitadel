@@ -4,17 +4,8 @@
     "targets": {
         "build": {
             "description": "Builds the API mock server Docker image",
+            "cache": false,
             "command": "docker build -t zitadel/login-api-mock:local -f apps/login/integration/api-mock/Dockerfile --build-context zitadel-protos=proto apps/login/integration/api-mock"
-        },
-        "serve": {
-            "description": "Starts the API mock server",
-            "continuous": true,
-            "dependsOn": ["build"],
-            "command": "docker rm -f zitadel-login-api-mock 2>/dev/null; docker run --rm --name zitadel-login-api-mock -p 22220:22220 -p 22222:22222 zitadel/login-api-mock:local"
-        },
-        "down": {
-            "description": "Stops the API mock server",
-            "command": "docker rm -f zitadel-login-api-mock || true"
         }
     }
 }
