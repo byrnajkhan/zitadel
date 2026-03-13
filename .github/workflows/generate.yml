@@ -1,7 +1,7 @@
 name: New-CI
 
 on:
-  pull_request:
+  #pull_request:
   push:
     branches:
       - ci-proposal
@@ -25,7 +25,7 @@ jobs:
           cache: true
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm nx run-many -t generate
+      - run: pnpm nx run-many -t generate -p @zitadel/api @zitadel/login @zitadel/console --skip-nx-cache
 
   lint-test:
     needs: generate
@@ -72,5 +72,5 @@ jobs:
       - name: Run targets
         run: |
           for target in ${{ matrix.targets }}; do
-            pnpm nx run ${{ matrix.project }}:${target}
+            pnpm nx run ${{ matrix.project }}:${target} --skip-nx-cache
           done
