@@ -119,16 +119,12 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-
       - name: Discover integration test packages
         id: list
         run: |
-          packages=$(go list -tags integration ./internal/... \
-            | grep 'integration_test\|events_testing' \
+          packages=$(find internal -type d \( -name 'integration_test' -o -name 'events_testing' \) \
             | grep -v v2beta \
+            | sed 's|^|github.com/zitadel/zitadel/|' \
             | jq -R '.' | jq -sc '.')
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
           echo "Found $(echo "$packages" | jq length) packages"
@@ -286,7 +282,7 @@ jobs:
 
       - name: Detect latest tag
         id: tag
-        run: echo "version=$(git tag -l 'v*' --sort=-v:refname | head -1)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(git tag -l 'v[0-9]*' --sort=-v:refname | head -1)" >> "$GITHUB_OUTPUT"
 
       - name: GoReleaser snapshot
         uses: goreleaser/goreleaser-action@v6

@@ -111,6 +111,9 @@ func TestIntegration(t *testing.T) {
 	t.Setenv("ZITADEL_CACHES_CONNECTORS_REDIS_ENABLED", "true")
 	t.Setenv("ZITADEL_CACHES_CONNECTORS_REDIS_ADDR", redisCfg.Addr)
 
+	// Reduce log noise in test output; only warnings and errors are shown.
+	t.Setenv("ZITADEL_LOG_LEVEL", "warn")
+
 	// Match the port expected by internal/integration/config/client.yaml
 	t.Setenv("ZITADEL_PORT", "8082")
 	t.Setenv("ZITADEL_EXTERNALPORT", "8082")
