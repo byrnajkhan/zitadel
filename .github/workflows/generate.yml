@@ -106,4 +106,5 @@ jobs:
           version: latest
           args: release --snapshot --clean --skip=publish
         env:
+          # This is a workaround since our higest tag is on next and not main
           GORELEASER_CURRENT_TAG: ${{ steps.tag.outputs.version }}

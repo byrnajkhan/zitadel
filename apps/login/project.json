@@ -82,6 +82,7 @@
       "description": "Runs all linters",
       "dependsOn": [
         "^build",
+        "^generate",
         "lint-check-*"
       ]
     },
