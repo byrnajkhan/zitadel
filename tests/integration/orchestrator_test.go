@@ -161,7 +161,7 @@ func TestIntegration(t *testing.T) {
 		"-tags", "integration",
 		"-timeout", "60m",
 		"-count", "1",
-		"-p", "4",
+		"-p", "1",
 		"-v",
 	}
 	args = append(args, packages...)
