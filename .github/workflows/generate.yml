@@ -7,53 +7,29 @@ on:
       - ci-proposal
 
 jobs:
-  generate:
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Go
-        uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          cache: true
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate code
-        uses: raegen/nx@v0.3.6
-        with:
-          nx: run-many -t generate -p @zitadel/api @zitadel/login @zitadel/console @zitadel/proto
-
-  lint-test:
-    needs: generate
+  ci:
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         include:
           - project: "@zitadel/api"
-            targets: "lint test-unit"
+            target: lint
+            go: true
+          - project: "@zitadel/api"
+            target: test-unit
             go: true
           - project: "@zitadel/login"
-            targets: "lint test-unit"
+            target: lint
+            go: false
+          - project: "@zitadel/login"
+            target: test-unit
             go: false
           - project: "@zitadel/console"
-            targets: "lint"
+            target: lint
             go: false
 
-    name: ${{ matrix.project }}
+    name: "${{ matrix.project }} · ${{ matrix.target }}"
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -84,7 +60,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run targets
+      - name: Run ${{ matrix.target }}
         uses: raegen/nx@v0.3.6
         with:
-          nx: run-many -t ${{ matrix.targets }} -p ${{ matrix.project }}
+          nx: run ${{ matrix.project }}:${{ matrix.target }}
