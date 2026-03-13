@@ -34,7 +34,7 @@ jobs:
       - name: Generate code
         uses: raegen/nx@v0.3.6
         with:
-          nx: run-many -t generate -p @zitadel/api @zitadel/login @zitadel/console
+          nx: run-many -t generate -p @zitadel/api @zitadel/login @zitadel/console @zitadel/proto
 
   lint-test:
     needs: generate
