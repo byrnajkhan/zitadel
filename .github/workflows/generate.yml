@@ -19,6 +19,7 @@ jobs:
           - project: "@zitadel/api"
             target: test-unit
             go: true
+            coverage_file: profile.api.test-unit.cov
           - project: "@zitadel/api"
             target: build
             go: true
@@ -28,6 +29,7 @@ jobs:
           - project: "@zitadel/login"
             target: test-unit
             go: false
+            coverage_file: apps/login/coverage/lcov.info
           - project: "@zitadel/login"
             target: build
             go: false
@@ -42,6 +44,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Setup Go
         uses: actions/setup-go@v6
@@ -71,6 +75,14 @@ jobs:
 
       - name: Run ${{ matrix.target }}
         run: pnpm nx run ${{ matrix.project }}:${{ matrix.target }}
+
+      - name: Upload coverage
+        if: matrix.coverage_file
+        uses: codecov/codecov-action@v5
+        with:
+          file: ${{ matrix.coverage_file }}
+          flags: ${{ matrix.target }}
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   release-snapshot:
     needs: ci
