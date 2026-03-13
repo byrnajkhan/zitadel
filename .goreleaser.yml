@@ -5,7 +5,7 @@ project_name: zitadel
 before:
   hooks:
     - pnpm install --frozen-lockfile
-    - pnpm nx run-many -t build -p @zitadel/api @zitadel/console @zitadel/login
+    - env NX_DAEMON=false pnpm nx run-many -t build -p @zitadel/api @zitadel/console @zitadel/login
 
 builds:
   - id: zitadel

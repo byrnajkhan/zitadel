@@ -460,6 +460,22 @@ Fix the quality checks, add new checks that cover your changes and mark your pul
 - Build and deploy with Docker: `pnpm nx run @zitadel/login:build && docker build -t my-zitadel-login apps/login`
 - Build and deploy with NodeJS: `pnpm nx run @zitadel/login:prod`
 
+#### Build Release Artifacts (GoReleaser)
+
+To build all release artifacts locally (binaries, packages, Docker images for amd64 and arm64):
+
+```bash
+# Register QEMU for cross-platform Docker builds (once per boot)
+docker run --privileged --rm tonistiigi/binfmt --install all
+
+# Run GoReleaser snapshot (no publish)
+goreleaser release --snapshot --clean --skip=publish
+```
+
+This produces Docker images for both `linux/amd64` and `linux/arm64` using GoReleaser's `dockers_v2` feature. QEMU is required because arm64 Dockerfile `RUN` commands are emulated on amd64 hosts.
+
+See `.goreleaser.yml` for the full configuration.
+
 ### Contribute to the Management Console
 
 To learn more about the Management Console, go to the Management Consoles [README.md](./console/README.md).
