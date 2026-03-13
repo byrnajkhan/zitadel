@@ -32,6 +32,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Go build cache
+        if: matrix.go
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-lint-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-lint-
+
       - uses: golangci/golangci-lint-action@v9
         if: matrix.go
         with:
@@ -87,6 +95,14 @@ jobs:
         if: matrix.go
         with:
           go-version-file: go.mod
+
+      - name: Go build cache
+        if: matrix.go
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-test-${{ matrix.target }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-test-${{ matrix.target }}-
 
       - uses: actions/setup-node@v6
         with:
@@ -151,6 +167,13 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-integration-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-integration-
+
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
@@ -190,6 +213,14 @@ jobs:
         if: matrix.go
         with:
           go-version-file: go.mod
+
+      - name: Go build cache
+        if: matrix.go
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-build-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-build-
 
       - uses: actions/setup-node@v6
         with:
@@ -231,6 +262,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      - name: Go build cache
+        if: matrix.go
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-e2e-${{ matrix.project }}-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-e2e-${{ matrix.project }}-
+
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
@@ -266,6 +305,13 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+
+      - name: Go build cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-release-${{ hashFiles('go.sum') }}
+          restore-keys: go-build-release-
 
       - name: Setup Node
         uses: actions/setup-node@v6
