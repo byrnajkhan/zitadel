@@ -638,8 +638,8 @@ func TestListAuthorization(t *testing.T) {
 				database.WithOrderByAscending(authorizationRepo.IDColumn()),
 			},
 			want: []*domain.Authorization{
-				authorizationWithRolesUser1Project1,
 				authorizationProjectGrantWithoutRoles,
+				authorizationWithRolesUser1Project1,
 				authorizationWithoutRolesUser1Project1,
 				authorizationWithRolesUser1Project2,
 				authorizationWithoutRolesUser1Project2,
@@ -678,6 +678,7 @@ func TestListAuthorization(t *testing.T) {
 						authorizationRepo.UserIDCondition(user2ID),
 					),
 				),
+				database.WithOrderByAscending(authorizationRepo.IDColumn()),
 			},
 			want: []*domain.Authorization{
 				authorizationProjectGrantWithoutRoles,
@@ -697,6 +698,7 @@ func TestListAuthorization(t *testing.T) {
 						authorizationRepo.ProjectIDCondition(project2ID),
 					),
 				),
+				database.WithOrderByAscending(authorizationRepo.IDColumn()),
 			},
 			want: []*domain.Authorization{
 				authorizationWithRolesUser1Project2,
